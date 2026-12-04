@@ -166,6 +166,15 @@ func (f *Fetcher) FetchArticle(ctx context.Context, rawURL string) (string, erro
 				text.WriteString("\n")
 			}
 		})
+
+		// Mailing list archives (Mailman/pipermail, LKML, …) ship the message
+		// body as preformatted text and match none of the selectors above, so
+		// the paragraph pass only finds the subject and the navigation links.
+		// When one <pre> block outweighs everything else, it is the message.
+		if pre := longestPre(doc); len(pre) > 200 && len(pre) > text.Len() {
+			text.Reset()
+			text.WriteString(pre)
+		}
 	}
 
 	result := strings.TrimSpace(text.String())
@@ -173,6 +182,18 @@ func (f *Fetcher) FetchArticle(ctx context.Context, rawURL string) (string, erro
 		result = result[:12000]
 	}
 	return result, nil
+}
+
+// longestPre returns the text of the longest <pre> block. Mailing list
+// archives put the message body there, with no <article>/<main> wrapper.
+func longestPre(doc *goquery.Document) string {
+	longest := ""
+	doc.Find("pre").Each(func(_ int, s *goquery.Selection) {
+		if t := strings.TrimSpace(s.Text()); len(t) > len(longest) {
+			longest = t
+		}
+	})
+	return longest
 }
 
 // FetchStory resolves an HN item id to its canonical title/url. It is used to

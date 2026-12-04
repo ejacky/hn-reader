@@ -108,6 +108,41 @@ func TestFetchArticleExtractsText(t *testing.T) {
 	}
 }
 
+func TestFetchArticlePrefersPreformattedBody(t *testing.T) {
+	// Shape of a Mailman/pipermail archive page: subject in <h1>, navigation
+	// links in <li>, and the actual message inside a single <pre>.
+	page := `<html><body>` +
+		`<h1>Post Quantum WireGuard, WireGuard v2</h1>` +
+		`<ul><li>Previous message (by thread): [PATCH net v4] wireguard</li>` +
+		`<li>Messages sorted by: [ date ] [ thread ] [ subject ] [ author ]</li></ul>` +
+		`<pre>Hey folks,` + "\n\n" +
+		`If you have the ability to use the 256-bit pre-shared key, the security of the protocol ` +
+		`comes down to breaking ChaCha20 rather than any asymmetric primitive. I have begun ` +
+		`investigating a WireGuard v2 that can roll new primitives when needed.</pre>` +
+		`</body></html>`
+
+	f := New()
+	f.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
+			Body:       io.NopCloser(strings.NewReader(page)),
+			Request:    r,
+		}, nil
+	})
+
+	text, err := f.FetchArticle(context.Background(), "http://93.184.216.34/archive/0001.html")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(text, "breaking ChaCha20") {
+		t.Fatalf("message body not extracted: %q", text)
+	}
+	if strings.Contains(text, "Messages sorted by") {
+		t.Fatalf("navigation leaked into the extracted text: %q", text)
+	}
+}
+
 func TestFetchStoryCaches(t *testing.T) {
 	var hits int32
 	srv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
