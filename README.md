@@ -2,7 +2,7 @@
 
 **AI summaries and personalized highlights for Hacker News.** A Chrome extension that puts a `[summary]` link next to every story and comment, plus a Go backend — run it hosted, or self-hosted.
 
-[Install for Chrome](https://chromewebstore.google.com/detail/hn-reader-ai-reading-assi/bjjgpeekaedbhcpglinhfcdkglmfmbkm) · [Landing page](https://hn-reader.whoareyou.ren) · [Privacy](docs/PRIVACY.md) · [Release notes](docs/RELEASE_NOTES.md)
+[Install for Chrome](https://chromewebstore.google.com/detail/hn-reader-ai-reading-assi/bjjgpeekaedbhcpglinhfcdkglmfmbkm) · [Landing page](https://hn-reader.whoareyou.ren) · [Privacy](docs/PRIVACY.md) · [Release notes](docs/RELEASE_NOTES.md) · [Architecture](docs/architecture.md)
 
 通过浏览器扩展 + 后端服务，在 Hacker News 页面注入 AI 总结按钮，并基于用户的隐式行为建立兴趣模型，辅助你判断哪些内容值得阅读。
 
