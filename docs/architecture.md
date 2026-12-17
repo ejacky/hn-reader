@@ -373,7 +373,7 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 
 ### staging（同机，独立项目）
 
-`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main` 后由 GitHub Actions 的 `deploy-staging.yml` 自动部署：先跑两套 `go test` 与 `go vet`，通过后交叉编译 linux/amd64 云二进制（`-X main.buildSuffix=-staging.<sha7>`），`scp` 二进制与部署文件到 h43，在主机上 `docker build` 并以 `deploy.sh` 做健康门（等待 `1.3.2-staging.<sha7>`）与失败回滚。h43 不需要 git 或裸仓库；runner→h43 链路慢，26 MB 上传通常要 17–25 分钟，job 超时设为 60 分钟。
+`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main` 后触发两条线：① GitHub Actions 的 `deploy-staging.yml` 先跑两套 `go test` 与 `go vet`，通过后交叉编译 linux/amd64 云二进制（`-X main.buildSuffix=-staging.<sha7>`）并 `scp` 到 h43，**上传步骤上限 5 分钟**（runner→h43 链路实测 5 分钟约 3.9 MB，通常会超时）；② 工作站本地 git `pre-push` 钩子（`.githooks/pre-push`，需 `git config core.hooksPath .githooks`）在 push 后后台启动 `scripts/staging-fallback.ps1`：它跟踪该提交的 deploy-staging run，run 失败/超时（或取消）时在临时 `git worktree` 里构建同一提交，用本机到 h43 的快速链路 `scp` 二进制与部署文件，再调用主机上的 `deploy.sh --sha --sha256`（`docker build`、健康门 `1.3.2-staging.<sha7>`、失败回滚）。h43 上不需要 git、裸仓库或 registry，只有原有的 SSH + Docker + `/root/hn-reader-test`。
 
 ### 本地发行
 
@@ -397,7 +397,7 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 | `cloud-server.yml` | server/deploy/docs/README 变更 | `go test ./...`（本地模式）、`go test -tags cloud ./...`、`go vet`、构建云二进制、**强制校验不带 tag 不能构建**、push 时推镜像到 GHCR |
 | `extension-i18n.yml` | extension 变更 | `node scripts/check-i18n.mjs` 校验两套语言包 key 一致；`node scripts/check-popup.mjs` 校验 popup 结构 |
 | `installer-smoke.yml` | installer / 本地入口 / config / manifest 变更 | 在 `windows-latest` 跑 `scripts/installer-smoke.ps1` 的 `fresh` 与 `legacy` 两条路径 |
-| `deploy-staging.yml` | `push` 到 main / 手动 dispatch | 测试 → 交叉编译 → scp 到 h43 → `deploy.sh` 部署 staging（健康门 + 回滚；超时 60 分钟） |
+| `deploy-staging.yml` | `push` 到 main / 手动 dispatch | 测试 → 交叉编译 → scp 到 h43（上传步骤 5 分钟上限）→ `deploy.sh` 部署 staging（健康门 + 回滚）；超时/失败后由本机 pre-push 钩子启动的 `scripts/staging-fallback.ps1` 降级为本机 scp 部署 |
 | `release-artifacts.yml` | `v*` tag | 构建安装包、跑 `fresh` smoke、打扩展 zip、写 `SHA256SUMS` 上传 Release；`mark-release` 归集 milestone |
 | `close-issues.yml` | 被上面两个复用 | 检查绿后按 `Done #N` 关 issue |
 

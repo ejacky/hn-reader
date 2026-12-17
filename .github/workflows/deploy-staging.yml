@@ -9,9 +9,12 @@
 # h43 stays clean: no git on the host, no bare repo, no registry. The only thing
 # installed there is Docker + the staging container.
 #
-# The runner -> h43 link is slow (tens of KB/s); the 26 MB upload has taken
-# 17-25+ minutes, so the job timeout is 60 minutes instead of 25. Production is
-# not deployed from this workflow.
+# The runner -> h43 link is slow (tens of KB/s; a 26 MB upload has been measured
+# at under 4 MB in 5 minutes). The upload step is therefore capped at 5 minutes:
+# when it times out the run fails fast, and the workstation-side pre-push
+# watcher (scripts/staging-fallback.ps1, started by .githooks/pre-push) notices
+# the failed run and deploys the same commit locally via scp — the workstation
+# -> h43 link finishes the upload in seconds. Production is not deployed here.
 name: Deploy staging (h43)
 
 on:
@@ -46,7 +49,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     environment:
       name: staging
       url: https://test.hn-reader.whoareyou.ren
@@ -114,6 +117,7 @@ jobs:
           exit 1
 
       - name: Upload binary and deploy files
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           H="${{ vars.H43_HOST }}"

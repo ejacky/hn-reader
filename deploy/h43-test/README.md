@@ -96,10 +96,24 @@ Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
 `deploy.sh` on the host → assert `/health` reports that sha. Anything red stops
 before the host is touched; a failed health gate rolls the image back.
 
-The GitHub runner → h43 link is slow (tens of KB/s): the 26 MB upload has taken
-17–25+ minutes, so the job timeout is 60 minutes. h43 needs nothing beyond SSH
-and Docker — no git, no bare repo, no registry; the transport is plain `scp`
-plus the existing `deploy.sh`.
+The GitHub runner → h43 link is slow (measured 3.9 MB in 5 minutes), so the
+upload step is capped at **5 minutes** and usually times out. That is expected:
+the workstation's local git `pre-push` hook (`.githooks/pre-push`) starts
+`scripts/staging-fallback.ps1` in the background after `git push origin main`.
+The watcher follows the `Deploy staging (h43)` run for that commit; when the run
+fails/times out it builds the same commit in a temporary `git worktree`, scp's
+the binary and deploy files to h43 (the workstation → h43 link finishes in
+seconds) and runs the same `deploy.sh --sha --sha256` on the host. h43 needs
+nothing beyond SSH and Docker — no git, no bare repository, no registry.
+
+Enable the fallback hook once per clone:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+Fallback log: `.gotmp/staging-fallback.log`. Manual local deploy of a commit:
+`pwsh -File scripts/staging-fallback.ps1 -Commit <full sha> -ForceLocal`.
 
 Concurrency is serialised (`cancel-in-progress: false`), so two quick pushes
 deploy one after the other instead of fighting.
