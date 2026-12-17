@@ -27,7 +27,7 @@ Internet ──80/443──▶ edge (independent project, /root/edge)
 | loopback port | `127.0.0.1:8082` | `127.0.0.1:8083` |
 | site | `hn-reader.whoareyou.ren` | `test.hn-reader.whoareyou.ren` |
 | access | public (rate limits + quota) | IP allowlist |
-| lifecycle | manual deploy | from the workstation: `pwsh -File scripts/deploy-staging.ps1` (git push → `post-receive` hook on h43) |
+| lifecycle | manual deploy | `push` to `main` (and `dev`/`fix/**`/`feat/**` for pre-merge checks) deploys automatically |
 
 They share exactly one thing: the `edge` network. A staging deploy cannot
 restart, replace or reconfigure a production container.
@@ -40,12 +40,12 @@ answers to `server` there. The edge proxies to the container name instead.
 
 - DNS: `test.hn-reader.whoareyou.ren A 43.142.113.109` (already in place).
 - The edge is installed and owns 80/443 (`/root/edge`, container `edge-caddy`).
-- SSH access to h43 as root from the workstation (SSH alias `h43`); `git` installed on h43 (see Deploying).
+- Ports 80/443 reachable; the host key of h43 pinned for the CI deploy key.
 
 ## One-time bootstrap
 
-Neither the deploy script nor the hook creates the environment, and neither
-writes `.env` (that is where the secrets live). Run this once, on the workstation:
+CI does not create the environment, and it never writes `.env` (that is where the
+secrets live). Run this once, on the workstation:
 
 ```bash
 ssh h43 'install -d -m 755 /root/hn-reader-test'
@@ -68,71 +68,69 @@ ssh h43 'set -e; cd /root/hn-reader-test; umask 077
   chmod 600 .env'
 ```
 
-Then do the one-time hook setup below and deploy once from the workstation:
+Then deploy once:
 
-```powershell
-pwsh -File scripts/deploy-staging.ps1
+```bash
+# CI path (preferred: it also proves the whole pipeline)
+gh workflow run deploy-staging.yml --ref <branch>
+gh run watch
 ```
 
 ## Deploying
 
-### From the workstation: git push → `post-receive` hook on h43
+### Automatic (GitHub Actions)
 
-CI no longer deploys staging: GitHub runners to h43 were slow and brittle
-(26 MB `scp` timed out at 25 minutes; GHCR layers download at ~10 KB/s on
-h43). Deployment is now a plain `git push` from the workstation to a bare
-repository on h43; a `post-receive` hook does the rest.
+`.github/workflows/deploy-staging.yml` deploys on:
 
-One-time setup on h43 (already done on the current host):
+- `push` to `main`, `dev`, `fix/**`, `feat/**` that touches `server/**`,
+  `deploy/h43-test/**`, `deploy/h43/Dockerfile` or the workflow itself.
+  `main` matters: the merge result is what eventually ships, and a conflict
+  resolved during a merge has never run anywhere else;
+- tags are not deployed automatically — to check a specific tag, run
+  `gh workflow run deploy-staging.yml --ref v1.3.2`;
+- `workflow_dispatch` on any **pushed** branch or tag (the workflow file must
+  exist on that ref; `--ref` does not accept a raw SHA).
 
-```bash
-ssh h43 'dnf install -y git'                    # h43 had no git
-ssh h43 'git init --bare /root/hn-reader-deploy.git'
-scp deploy/git-hook/post-receive h43:/root/hn-reader-deploy.git/hooks/post-receive
-ssh h43 'chmod 755 /root/hn-reader-deploy.git/hooks/post-receive'
-```
+Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
+`-X main.buildSuffix=-staging.<sha>` → upload binary and deploy files → run
+`deploy.sh` on the host → assert `/health` reports that sha. Anything red stops
+before the host is touched; a failed health gate rolls the image back.
 
-Deploy (from the repository root; clean working tree; Go toolchain; SSH alias
-`h43` that logs in as root):
+Concurrency is serialised (`cancel-in-progress: false`), so two quick pushes
+deploy one after the other instead of fighting.
 
-```powershell
-pwsh -File scripts/deploy-staging.ps1
-```
+Required repository secrets/variables:
 
-What happens:
+| Name | Kind | Value |
+|---|---|---|
+| `H43_SSH_KEY` | secret | private ed25519 key whose public half is in h43's `authorized_keys` (with `restrict`) |
+| `H43_SSH_KNOWN_HOSTS` | secret | `ssh-keyscan -t ed25519 43.142.113.109` output, so the runner pins the host key |
+| `H43_HOST` | variable | `43.142.113.109` |
 
-1. `scripts/deploy-staging.ps1` refuses a dirty tree, builds
-   `server/cmd/hn-reader-cloud` for linux/amd64 (`-tags cloud -trimpath`,
-   `-X main.buildSuffix=-staging.<sha7>`), and creates a self-contained deploy
-   commit: the HEAD tree plus `deploy-out/hn-reader-cloud` (the binary) and
-   `deploy-out/meta` (`source_commit=<40 hex>`).
-2. `git push --force h43:/root/hn-reader-deploy.git <commit>:refs/heads/staging`.
-3. The hook (`deploy/git-hook/post-receive`) validates `source_commit`, extracts
-   the binary to `/root/hn-reader-test/hn-reader-cloud.new`, prints its
-   sha256, refreshes `deploy.sh` / `docker-compose.yml` / `Caddyfile.site` from
-   the same commit, and runs `./deploy.sh --sha <sha7> --sha256 <sum>`.
-4. `deploy.sh` verifies the checksum, installs the site fragment only when it
-   changed (validate before reload), builds `hn-reader-cloud:staging-<sha7>`,
-   recreates **only** `web`, polls `http://127.0.0.1:8083/health` for
-   `1.3.2-staging.<sha7>`, and on failure recreates the previously recorded
-   image and says plainly whether that restored service.
-5. Hook output appears in the `git push` output. A failed deploy makes the hook
-   — and therefore the push and the script — exit non-zero. After a successful
-   deploy the bare repo is garbage-collected, so it only holds the latest
-   pushed binary.
+The deploy key gets root on a public host; treat a leak as an incident (remove the
+line from `authorized_keys`, rotate the secret). Note as pre-existing debt: h43's
+sshd still allows password authentication.
 
-Only `refs/heads/staging` triggers a deploy; other refs pushed to the bare repo
-are ignored. The old `H43_SSH_KEY` / `H43_SSH_KNOWN_HOSTS` / `H43_HOST` CI
-secrets are no longer used for deployment and can be removed from the repo.
-
-### Manual fallback on the host
+### Manual
 
 ```bash
-ssh h43 'cd /root/hn-reader-test && ./deploy.sh --rollback'
+# build (on the workstation)
+cd server
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags cloud -trimpath \
+  -ldflags "-s -w -X main.buildSuffix=-staging.$(git rev-parse --short HEAD)" \
+  -o ../deploy/h43-test/hn-reader-cloud ./cmd/hn-reader-cloud
+
+scp deploy/h43-test/hn-reader-cloud h43:/root/hn-reader-test/hn-reader-cloud.new
+ssh h43 'cd /root/hn-reader-test && ./deploy.sh --sha '"$(git rev-parse --short HEAD)" \
+        "' --sha256 '"$(sha256sum deploy/h43-test/hn-reader-cloud | cut -d' ' -f1)"'"
 ```
 
-`deploy.sh` refuses to run outside `/root/hn-reader-test`. A deploy is always
-driven from the workstation; there is no manual upload path anymore.
+`deploy.sh` refuses to run outside `/root/hn-reader-test`, verifies the uploaded
+binary's checksum, installs the site fragment only when it changed (validate
+before reload), swaps the binary, builds the image, recreates **only** `web`, and
+then polls `http://127.0.0.1:8083/health` for the new version. On failure it
+recreates the previously recorded image and says plainly whether that restored
+service.
 
 ## The IP allowlist
 
@@ -146,8 +144,7 @@ respond @blocked "hn-reader staging: source IP not allowlisted" 403
 Adding or replacing an address:
 
 1. edit `deploy/h43-test/Caddyfile.site`;
-2. deploy from the workstation with `pwsh -File scripts/deploy-staging.ps1` — the
-   push ships the new fragment together with the binary; the fragment step
+2. deploy (CI) or `scp` it plus `./deploy.sh --sha <current>` — the fragment step
    compares, validates and reloads the edge;
 3. if a browser still gets 403, read the address that actually connected:
 
@@ -211,9 +208,9 @@ docker compose down -v && docker compose up -d
 Rollback:
 
 - automatic on a failed health gate (the image recorded in `.last-good-image`);
-- `./deploy.sh --rollback` on the host;
-- to a specific commit: check out that commit on the workstation (clean tree)
-  and run `pwsh -File scripts/deploy-staging.ps1` again.
+- `./deploy.sh --rollback` on the host, no CI needed;
+- to a specific commit: `gh run list --workflow deploy-staging.yml`, then
+  `gh run rerun <id>` of the last good run.
 
 Tear down completely:
 
@@ -234,8 +231,9 @@ cd / && rm -rf /root/hn-reader-test
 | 403 with "not allowlisted" | your current egress IP is not in the fragment |
 | The site works but `/health` says a version you did not deploy | you are looking at production's `X-Env` — staging always sends `X-Env: staging` and a `-staging-` version suffix |
 | `docker compose` complains about `IMAGE_TAG` | it is exported by `deploy.sh`, not stored in `.env` |
-| A `git push` to the bare repo deployed nothing | only `refs/heads/staging` triggers the hook; other refs are ignored |
+| Push to `dev` deployed nothing | the workflow file is not on that ref (see the trigger rules above) |
 | Preloads fail with `daily LLM budget exceeded` | the 500-call cap: `IMAGE_TAG=$(cat .last-good-image) docker compose up -d --force-recreate web` resets the in-process counter, or wait for the UTC day to roll over |
+| `gh workflow run --ref <sha>` says no workflow | `--ref` takes a branch or tag, not a commit id |
 
 ## Not implemented here
 
