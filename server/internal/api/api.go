@@ -27,21 +27,22 @@ type Server struct {
 	fetcher    *fetcher.Fetcher
 	preloader  *preloader.Preloader
 	version    string
+	commit     string
 	cloud      bool
 	limiters   *limiters
 }
 
 // NewLocal creates a Server for the local desktop deployment (SQLite, no auth).
-func NewLocal(cfg *config.Config, repo storage.Repository, version string) *Server {
-	return newServer(cfg, repo, version, false)
+func NewLocal(cfg *config.Config, repo storage.Repository, version, commit string) *Server {
+	return newServer(cfg, repo, version, commit, false)
 }
 
 // NewCloud creates a Server for the cloud deployment (Postgres, multi-user, auth).
-func NewCloud(cfg *config.Config, repo storage.Repository, version string) *Server {
-	return newServer(cfg, repo, version, true)
+func NewCloud(cfg *config.Config, repo storage.Repository, version, commit string) *Server {
+	return newServer(cfg, repo, version, commit, true)
 }
 
-func newServer(cfg *config.Config, repo storage.Repository, version string, cloud bool) *Server {
+func newServer(cfg *config.Config, repo storage.Repository, version, commit string, cloud bool) *Server {
 	sm := summarizer.New(&summarizer.Config{
 		BaseURL:         cfg.LLMBaseURL,
 		APIKey:          cfg.LLMAPIKey,
@@ -59,6 +60,7 @@ func newServer(cfg *config.Config, repo storage.Repository, version string, clou
 		summarizer: sm,
 		fetcher:    f,
 		version:    version,
+		commit:     commit,
 		cloud:      cloud,
 		limiters:   newLimiters(cfg),
 	}
@@ -170,6 +172,7 @@ func (s *Server) handleHealth(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"status":  "unavailable",
 			"version": s.version,
+			"commit":  s.commit,
 			"db":      "error",
 		})
 		return
@@ -177,6 +180,7 @@ func (s *Server) handleHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status":  "ok",
 		"version": s.version,
+		"commit":  s.commit,
 		"db":      "ok",
 	})
 }

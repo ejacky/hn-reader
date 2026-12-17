@@ -49,6 +49,7 @@ jobs:
           $manifest = Get-Content extension/manifest.json -Raw | ConvertFrom-Json
           if ($manifest.version -ne $v) { throw "manifest version $($manifest.version) does not match tag $env:TAG" }
           "VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "COMMIT=$((git rev-parse HEAD).Trim())" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           Write-Host "version: $v"
 
       - name: Build local server (windows/amd64)
@@ -58,7 +59,7 @@ jobs:
           $env:CGO_ENABLED = '0'
           $env:GOOS = 'windows'
           $env:GOARCH = 'amd64'
-          go build -trimpath -ldflags "-s -w -H windowsgui -X main.Version=$env:VERSION" -o hn-reader.exe ./cmd/hn-reader
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.Version=$env:VERSION -X main.Commit=$env:COMMIT" -o hn-reader.exe ./cmd/hn-reader
           Get-Item hn-reader.exe | Select-Object Name, Length
 
       # 打包前先证明这个二进制真的报 tag 的版本，避免把旧包发出去。
@@ -73,12 +74,12 @@ jobs:
             Start-Sleep -Milliseconds 500
             try {
               $h = Invoke-RestMethod 'http://127.0.0.1:18080/health' -TimeoutSec 2
-              if ($h.version -eq $env:VERSION) { $ok = $true; break }
+              if ($h.version -eq $env:VERSION -and $h.commit -eq $env:COMMIT) { $ok = $true; break }
             } catch { }
           }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-          if (-not $ok) { throw "hn-reader.exe did not report version $env:VERSION" }
-          Write-Host "OK: /health reports $env:VERSION"
+          if (-not $ok) { throw "hn-reader.exe did not report version $env:VERSION commit $env:COMMIT" }
+          Write-Host "OK: /health reports $env:VERSION $env:COMMIT"
 
       - name: Install NSIS
         shell: pwsh
@@ -152,6 +153,62 @@ jobs:
           gh release upload $env:TAG "installer/HNReader-Setup-$env:VERSION.exe" "dist/HNReader-extension-$env:VERSION.zip" dist/SHA256SUMS --clobber
           gh release view $env:TAG --json assets --jq '.assets[] | "\(.name) \(.size)"'
 
+  cloud-image:
+    name: Build tagged cloud image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - name: Compute version and commit
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::tag $TAG is not vX.Y.Z"; exit 1; fi
+          m="$(python3 -c 'import json;print(json.load(open("extension/manifest.json"))["version"])')"
+          [ "$m" = "$v" ] || { echo "::error::manifest $m != tag $TAG"; exit 1; }
+          commit="$(git rev-parse HEAD)"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: server/go.sum
+      - name: Verify cloud binary reports tag version and commit
+        run: |
+          set -euo pipefail
+          cd server
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags cloud -trimpath \
+            -ldflags "-s -w -X main.version=${VERSION} -X main.Commit=${COMMIT}" \
+            -o /tmp/hn-reader-cloud ./cmd/hn-reader-cloud
+          out="$(/tmp/hn-reader-cloud -version)"
+          echo "binary reports: $out"
+          [ "$out" = "${VERSION} ${COMMIT}" ] || { echo "::error::unexpected version output: $out"; exit 1; }
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push tagged cloud image
+        uses: docker/build-push-action@v5
+        with:
+          context: server
+          file: server/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}-cloud:${{ env.VERSION }}
+            ghcr.io/${{ github.repository }}-cloud:${{ env.COMMIT }}
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ env.COMMIT }}
+
   # 发版记录。close-issues 说的是 issue *做完了*，没人说是哪个版本发出去的，
   # "v0.2.0 里有什么"就只能靠翻 git 历史。
   #
@@ -163,7 +220,7 @@ jobs:
   # 不等部署。
   mark-release:
     name: Put this release's issues in its milestone
-    needs: [package]
+    needs: [package, cloud-image]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

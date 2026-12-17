@@ -47,19 +47,26 @@ cd "$DIR" 2>/dev/null || fail "cannot cd to $DIR"
 command -v docker >/dev/null 2>&1 || fail "docker not on PATH"
 command -v curl >/dev/null 2>&1 || fail "curl not on PATH"
 
-health_version() {
-	curl -fsS -m 5 "$HEALTH" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'
+health_status() {
+	curl -fsS -m 5 "$HEALTH" 2>/dev/null | sed -n 's/.*"status":"\([^"]*\)".*/\1/p'
 }
 
-# wait_healthy <version substring, empty for any> - polls the container's own
-# health endpoint over loopback, so the site's IP allowlist cannot make this
-# check lie.
+health_field() {
+	# health_field commit | version
+	curl -fsS -m 5 "$HEALTH" 2>/dev/null | sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p"
+}
+
+# wait_healthy <commit prefix, empty for any healthy build> - polls the
+# container's own health endpoint over loopback. The /health `commit` field is
+# what proves which build is live: `version` is tag-derived (e.g. 1.3.4 on a
+# tag build, 1.3.4-dev.<sha7> on main) and can be shared by several commits.
 wait_healthy() {
 	local want="$1" i got
 	for i in $(seq 1 30); do
-		got="$(health_version)"
-		if [ -n "$got" ] && { [ -z "$want" ] || [[ "$got" == *"$want"* ]]; }; then
-			ok "health answers version=$got"
+		[ "$(health_status)" = "ok" ] || { sleep 2; continue; }
+		got="$(health_field commit)"
+		if [ -z "$want" ] || { [ -n "$got" ] && [[ "$got" == "$want"* ]]; }; then
+			ok "health ok: version=$(health_field version) commit=$got"
 			return 0
 		fi
 		sleep 2
@@ -139,7 +146,7 @@ docker compose up -d --force-recreate web >/dev/null 2>&1 || fail "docker compos
 # 4. Health gate. Failing here is not a warning: staging is in an unknown state
 #    until it answers with the version that was just deployed.
 if ! wait_healthy "$SHA"; then
-	echo "FAIL the health endpoint never reported version=$SHA" >&2
+	echo "FAIL the health endpoint never reported commit starting with $SHA" >&2
 	if [ -s "$STATE" ]; then
 		prev_tag="$(cat "$STATE")"
 		if docker image inspect "$prev_tag" >/dev/null 2>&1; then

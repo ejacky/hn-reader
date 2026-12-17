@@ -1,15 +1,20 @@
-VERSION = 1.3.4
+# Derived from git: exact vX.Y.Z tag -> X.Y.Z; otherwise <last tag>-dev.<sha7>
+VERSION ?= $(shell git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null | sed 's/^v//')
+ifeq ($(strip $(VERSION)),)
+VERSION := $(shell base=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//'); if [ -n "$$base" ]; then echo "$$base-dev.$$(git rev-parse --short=7 HEAD)"; else echo "dev.$$(git rev-parse --short=7 HEAD)"; fi)
+endif
+COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
 
 .PHONY: build run dev extension i18n-check store-copy clean install-service uninstall-service start-service release
 
 build:
-	cd server && go build -ldflags "-X main.Version=$(VERSION)" -o hn-reader.exe ./cmd/hn-reader
+	cd server && go build -ldflags "-X main.Version=$(VERSION) -X main.Commit=$(COMMIT)" -o hn-reader.exe ./cmd/hn-reader
 
 run: build
 	cd server && .\hn-reader.exe
 
 dev:
-	cd server && go run -ldflags "-X main.Version=$(VERSION)" ./cmd/hn-reader
+	cd server && go run -ldflags "-X main.Version=$(VERSION) -X main.Commit=$(COMMIT)" ./cmd/hn-reader
 
 extension:
 	@echo "Load extension from ./extension in Chrome developer mode"
@@ -37,7 +42,7 @@ start-service: build
 	cd server && .\hn-reader.exe -run-service
 
 release:
-	cd server && go build -ldflags "-s -w -H windowsgui -X main.Version=$(VERSION)" -o hn-reader.exe ./cmd/hn-reader
+	cd server && go build -ldflags "-s -w -H windowsgui -X main.Version=$(VERSION) -X main.Commit=$(COMMIT)" -o hn-reader.exe ./cmd/hn-reader
 	cd installer && makensis -INPUTCHARSET UTF8 legacy-cleanup.nsi
 	cd installer && makensis -INPUTCHARSET UTF8 -DPRODUCT_VERSION=$(VERSION) setup.nsi
 	@echo "Installer: installer/HNReader-Setup-$(VERSION).exe"

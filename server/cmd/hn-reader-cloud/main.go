@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -20,21 +22,27 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// version is the release number; buildSuffix is what a non-production build
-// stamps on top of it, so /health can answer "which commit is this?":
+// version and Commit are stamped at build time from the git tag / commit:
 //
-//	-ldflags "-X main.buildSuffix=-staging.0a3652f"
+//	-ldflags "-X main.version=1.3.4 -X main.Commit=<40-hex sha>"
 //
-// Both are variables, not constants: -X only rewrites variables. Production
-// builds pass no suffix and keep reporting the bare release number.
+// Release builds use the bare tag version (X.Y.Z); main/branch builds use
+// "<last tag>-dev.<sha7>" (or "dev.<sha7>"). The source default is only a
+// placeholder for local `go build` runs without ldflags.
 var (
-	version     = "1.3.4"
-	buildSuffix = ""
+	version = "dev"
+	Commit  = ""
 )
 
 func main() {
+	showVersion := flag.Bool("version", false, "print version and commit, then exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Printf("%s %s\n", version, Commit)
+		return
+	}
+
 	cfg := config.LoadCloud()
-	fullVersion := version + buildSuffix
 
 	repo, err := storage.NewPostgres(cfg.DatabaseURL)
 	if err != nil {
@@ -52,7 +60,7 @@ func main() {
 	r.Use(corsMiddleware())
 	r.Use(bodyLimit(cfg.MaxBodyBytes))
 
-	server := api.NewCloud(cfg, repo, fullVersion)
+	server := api.NewCloud(cfg, repo, version, Commit)
 	server.RegisterRoutes(r)
 	// The landing page lives in the same binary: the edge proxies the whole
 	// hostname here, so nothing else has to be deployed or reloaded for it.
@@ -76,7 +84,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Printf("HN Reader Cloud v%s listening on :%s", fullVersion, port)
+		log.Printf("HN Reader Cloud v%s (%s) listening on :%s", version, Commit, port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

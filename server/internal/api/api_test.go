@@ -57,7 +57,7 @@ func TestLocalSummarizeUsesCacheAndRejectsBlockedURL(t *testing.T) {
 		LLMMaxConcurrency: 1,
 		HNBaseURL:         hn.URL,
 	}
-	s := NewLocal(cfg, repo, "test")
+	s := NewLocal(cfg, repo, "test", "abc123")
 	defer s.Close(context.Background())
 
 	r := gin.New()
@@ -99,5 +99,31 @@ func TestLocalSummarizeUsesCacheAndRejectsBlockedURL(t *testing.T) {
 	invalid := post("/api/summarize/article", `{"hn_id":3,"url":"","title":"Comment","lang":"en"}`)
 	if invalid.Code != http.StatusBadRequest || !strings.Contains(invalid.Body.String(), "invalid_hn_id") {
 		t.Fatalf("invalid status = %d, body=%s", invalid.Code, invalid.Body.String())
+	}
+}
+
+func TestHealthReportsVersionAndCommit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo, err := storage.NewSqlite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	s := NewLocal(&config.Config{LLMAPIKey: "test"}, repo, "1.3.4", "d631202abcdef")
+	defer s.Close(context.Background())
+	r := gin.New()
+	s.RegisterRoutes(r)
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("health status = %d body=%s", w.Code, w.Body.String())
+	}
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["version"] != "1.3.4" || got["commit"] != "d631202abcdef" {
+		t.Fatalf("unexpected health payload: %v", got)
 	}
 }

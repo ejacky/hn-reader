@@ -81,7 +81,16 @@ function Invoke-LocalFallback {
     try {
         $binary = Join-Path $work "hn-reader-cloud-$sha7"
         Remove-Item $binary -Force -ErrorAction SilentlyContinue
-        Write-Log "local fallback: building $sha7 from $Commit"
+        $fullCommit = (& git -C $tree rev-parse HEAD).Trim()
+        $tagsAt = @(& git -C $tree tag --points-at HEAD)
+        $exactTag = $tagsAt | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
+        if ($exactTag) {
+            $buildVersion = $exactTag.Substring(1)
+        } else {
+            $baseTag = (& git -C $tree describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>$null | Select-Object -First 1)
+            if ($baseTag) { $buildVersion = $baseTag.Trim().Substring(1) + "-dev.$sha7" } else { $buildVersion = "dev.$sha7" }
+        }
+        Write-Log "local fallback: building $sha7 from $Commit (version $buildVersion)"
         $saved = @{}
         foreach ($k in 'CGO_ENABLED', 'GOOS', 'GOARCH') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
         Push-Location (Join-Path $tree 'server')
@@ -89,7 +98,7 @@ function Invoke-LocalFallback {
             $env:CGO_ENABLED = '0'
             $env:GOOS = 'linux'
             $env:GOARCH = 'amd64'
-            & go build -tags cloud -trimpath -ldflags "-s -w -X main.buildSuffix=-staging.$sha7" -o $binary ./cmd/hn-reader-cloud
+            & go build -tags cloud -trimpath -ldflags "-s -w -X main.version=$buildVersion -X main.Commit=$fullCommit" -o $binary ./cmd/hn-reader-cloud
             if ($LASTEXITCODE -ne 0) { throw "go build failed (exit $LASTEXITCODE)" }
         } finally {
             Pop-Location

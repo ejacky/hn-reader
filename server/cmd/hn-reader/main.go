@@ -14,8 +14,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Version is set at build time via -ldflags "-X main.Version=1.3.4".
-var Version = "1.0.0"
+// Version and Commit are stamped at build time:
+//
+//	-ldflags "-X main.Version=1.3.4 -X main.Commit=<40-hex sha>"
+//
+// Version defaults to the current local-server release for plain builds; the
+// release workflow overrides it with the tag version.
+var (
+	Version = "1.3.4"
+	Commit  = ""
+)
 
 func main() {
 	installFlag := flag.Bool("install", false, "Install as Windows service (legacy)")
@@ -57,7 +65,7 @@ func main() {
 	r := gin.Default()
 	r.Use(corsMiddleware())
 
-	server := api.NewLocal(cfg, repo, Version)
+	server := api.NewLocal(cfg, repo, Version, Commit)
 	server.RegisterRoutes(r)
 
 	addr := ":" + cfg.Port

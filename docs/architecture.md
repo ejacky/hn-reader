@@ -144,7 +144,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 | 方法 | 路径 | 限流 | 说明 |
 |---|---|---|---|
-| GET | `/health` | — | `{status, version, db}`，DB 不通返回 503 |
+| GET | `/health` | — | `{status, version, commit, db}`，DB 不通返回 503；`version` 来自 tag（tag 构建 `X.Y.Z`，main 构建 `<last tag>-dev.<sha7>`），`commit` 是 40 位提交 sha |
 | POST | `/auth/anonymous` | 5/时、20/天（按 IP） | 建匿名用户，返回 `token` |
 | GET | `/auth/me` | — | 当前用户与配额 |
 | POST | `/api/summarize/article` | 20/分 | 文章摘要（三级缓存） |
@@ -373,7 +373,7 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 
 ### staging（同机，独立项目）
 
-`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main` 后触发两条线：① GitHub Actions 的 `deploy-staging.yml` 先跑两套 `go test` 与 `go vet`，通过后交叉编译 linux/amd64 云二进制（`-X main.buildSuffix=-staging.<sha7>`）；上传前先发 256 KiB 测速片段，按 285 秒预算推算，速度不够则在约 20–30 秒内直接失败，**上传步骤本身上限 5 分钟**（runner→h43 实测 5 分钟约 3.9 MB，通常会超时）；② 工作站本地 git `pre-push` 钩子（`.githooks/pre-push`，需 `git config core.hooksPath .githooks`）在 push 后后台启动 `scripts/staging-fallback.ps1`：它跟踪该提交的 deploy-staging run，run 失败/超时（或取消）时在临时 `git worktree` 里构建同一提交，用本机到 h43 的快速链路 `scp` 二进制与部署文件，再调用主机上的 `deploy.sh --sha --sha256`（`docker build`、健康门 `1.3.2-staging.<sha7>`、失败回滚）。h43 上不需要 git、裸仓库或 registry，只有原有的 SSH + Docker + `/root/hn-reader-test`。
+`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main` 后触发两条线：① GitHub Actions 的 `deploy-staging.yml` 先跑两套 `go test` 与 `go vet`，通过后交叉编译 linux/amd64 云二进制（`-X main.version=<last tag>-dev.<sha7> -X main.Commit=<full sha>`）；上传前先发 256 KiB 测速片段，按 285 秒预算推算，速度不够则在约 20–30 秒内直接失败，**上传步骤本身上限 5 分钟**（runner→h43 实测 5 分钟约 3.9 MB，通常会超时）；② 工作站本地 git `pre-push` 钩子（`.githooks/pre-push`，需 `git config core.hooksPath .githooks`）在 push 后后台启动 `scripts/staging-fallback.ps1`：它跟踪该提交的 deploy-staging run，run 失败/超时（或取消）时在临时 `git worktree` 里构建同一提交，用本机到 h43 的快速链路 `scp` 二进制与部署文件，再调用主机上的 `deploy.sh --sha --sha256`（`docker build`、健康门比对 `/health.commit` 是否以本次 sha7 开头、失败回滚）。h43 上不需要 git、裸仓库或 registry，只有原有的 SSH + Docker + `/root/hn-reader-test`。
 
 ### 本地发行
 

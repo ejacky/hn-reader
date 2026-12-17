@@ -92,8 +92,19 @@ gh run watch
   exist on that ref; `--ref` does not accept a raw SHA).
 
 Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
-`-X main.buildSuffix=-staging.<sha>` → upload binary and deploy files → run
-`deploy.sh` on the host → assert `/health` reports that sha. Anything red stops
+`-X main.version=<last tag>-dev.<sha7> -X main.Commit=<full sha>` → upload binary
+and deploy files → run `deploy.sh` on the host (health gate compares
+`/health.commit`, not the version string). Anything red stops before the host is
+touched; a failed health gate rolls the image back.
+
+Version rule (tag is the single source of truth): a build on a clean `vX.Y.Z`
+tag injects `version=X.Y.Z`; a `main` / branch build injects
+`version=<last tag>-dev.<sha7>`; every build also injects the full 40-hex
+`commit`. `/health` returns `{status, db, version, commit}`. Cloud version is
+therefore no longer a hand-edited constant: `cloud-server.yml` derives it,
+stamps it into both the binary and the Docker build args, and the
+`release-artifacts` workflow builds the tagged cloud image (`:X.Y.Z` and
+`:COMMIT`) alongside the Windows installer and extension zip. Anything red stops
 before the host is touched; a failed health gate rolls the image back.
 
 The GitHub runner → h43 link is slow (measured 3.9 MB in 5 minutes), so the
@@ -137,8 +148,9 @@ sshd still allows password authentication.
 ```bash
 # build (on the workstation)
 cd server
+COMMIT=$(git rev-parse HEAD); SHA7=${COMMIT:0:7}; BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*' | sed 's/^v//')
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags cloud -trimpath \
-  -ldflags "-s -w -X main.buildSuffix=-staging.$(git rev-parse --short HEAD)" \
+  -ldflags "-s -w -X main.version=${BASE}-dev.${SHA7} -X main.Commit=${COMMIT}" \
   -o ../deploy/h43-test/hn-reader-cloud ./cmd/hn-reader-cloud
 
 scp deploy/h43-test/hn-reader-cloud h43:/root/hn-reader-test/hn-reader-cloud.new

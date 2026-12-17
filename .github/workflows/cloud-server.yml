@@ -35,6 +35,29 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Derive build metadata (tag / commit)
+        id: buildinfo
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          sha7="${commit:0:7}"
+          exact="$(git describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null || true)"
+          if [ -n "$exact" ]; then
+            version="${exact#v}"
+          else
+            base="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
+            if [ -n "$base" ]; then
+              version="${base#v}-dev.${sha7}"
+            else
+              version="dev.${sha7}"
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "build version: $version ($commit)"
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -52,7 +75,7 @@ jobs:
         run: go vet -tags cloud ./...
 
       - name: Build cloud binary
-        run: go build -tags cloud -trimpath -o /tmp/cloud-server ./cmd/hn-reader-cloud
+        run: go build -tags cloud -trimpath -ldflags "-s -w -X main.version=${{ steps.buildinfo.outputs.version }} -X main.Commit=${{ steps.buildinfo.outputs.commit }}" -o /tmp/cloud-server ./cmd/hn-reader-cloud
 
       - name: Ensure cloud build requires the cloud tag
         run: |
@@ -93,6 +116,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.buildinfo.outputs.version }}
+            COMMIT=${{ steps.buildinfo.outputs.commit }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

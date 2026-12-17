@@ -1,13 +1,16 @@
 # Build stage
 FROM golang:1.26-alpine AS builder
 
+ARG VERSION=dev
+ARG COMMIT=
+
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -tags cloud -trimpath \
-    -ldflags "-s -w" -o server ./cmd/hn-reader-cloud
+    -ldflags "-s -w -X main.version=${VERSION} -X main.Commit=${COMMIT}" -o server ./cmd/hn-reader-cloud
 
 # Runtime stage
 FROM alpine:3.20
