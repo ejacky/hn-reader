@@ -1,9 +1,9 @@
 #!/bin/sh
-# pre-push hook: when main is pushed to ejacky/hn-reader, GitHub Actions starts
-# the staging deploy (deploy-staging.yml: tests -> build -> scp to h43, upload
-# capped at 5 minutes). Start a detached watcher that waits for that workflow
-# run; if it fails or times out, the watcher builds the same commit on this
-# workstation and deploys it to h43 with scp (fast link) instead.
+# pre-push hook: when main or a v* tag is pushed to ejacky/hn-reader, GitHub
+# Actions starts the staging deploy (deploy-staging.yml: tests -> build -> scp
+# to h43, upload capped at 5 minutes). Start a detached watcher that waits for
+# that workflow run; if it fails or times out, the watcher builds the same
+# commit on this workstation and deploys it to h43 with scp (fast link) instead.
 #
 # Enable once per clone:  git config core.hooksPath .githooks
 #
@@ -22,10 +22,16 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 while read -r local_ref local_sha remote_ref remote_sha; do
 	case "$remote_ref" in
 		refs/heads/main)
-			if command -v pwsh >/dev/null 2>&1; then
-				( pwsh -NoProfile -File "$root/scripts/staging-fallback.ps1" -Commit "$local_sha" </dev/null >/dev/null 2>&1 & )
-			fi
+			commit_sha="$local_sha"
 			;;
+		refs/tags/v[0-9]*)
+			# annotated tag: local_sha is the tag object, the watcher needs the commit
+			commit_sha="$(git rev-parse "${local_ref}^{commit}" 2>/dev/null)" || continue
+			;;
+		*) continue ;;
 	esac
+	if command -v pwsh >/dev/null 2>&1; then
+		( pwsh -NoProfile -File "$root/scripts/staging-fallback.ps1" -Commit "$commit_sha" </dev/null >/dev/null 2>&1 & )
+	fi
 done
 exit 0

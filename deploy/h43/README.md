@@ -29,6 +29,10 @@ hn-reader-server (Go, -tags cloud) ── hn-reader-db (PostgreSQL 16, no public
 ## Current deployment
 
 - Image `hn-reader-cloud:1.3.2`; `/health` reports `1.3.2`.
+- Since the release-promotion flow, production runs the program files verified
+  in `/root/hn-reader-test` (see "Releasing" below): on a GitHub Release the
+  staged `hn-reader-cloud` + `Dockerfile` are copied to `/root/hn-reader`,
+  built as `hn-reader-cloud:<X.Y.Z>` and gated on `/health` version + commit.
 - PostgreSQL 16 pinned by digest; data in volume `hn-reader_pgdata`.
 - Site installed as `/root/edge/sites/hn-reader.caddy` from this directory's
   `Caddyfile.site`, with `request_body` limit and `header_up` overwrites for
@@ -230,14 +234,41 @@ curl -sSI https://hn-reader.whoareyou.ren/ | grep -iE 'HTTP/|content-type|conten
 
 ## Updating
 
+Production is promoted from the h43 staging environment when a **GitHub Release
+is published** (`.github/workflows/release-artifacts.yml` job
+`promote-production`, running `deploy/h43/promote.sh` over SSH stdin).
+
+1. `git push origin main` → staging deploys automatically with
+   `version = X.Y.Z+<sha7>`, `commit = <full sha>`.
+2. Verify staging (`https://test.hn-reader.whoareyou.ren`, loopback
+   `127.0.0.1:8083/health`): `status=ok`, `commit` equals the commit to release.
+3. `git tag vX.Y.Z && git push origin vX.Y.Z` → **does not** trigger
+   `Release artifacts`; it redeploys staging with the exact `version = X.Y.Z`.
+4. Publish the GitHub Release for that tag → release assets are built and
+   `promote-production` runs on h43:
+   - preconditions: staging `:8083/health` must be ok with `version == X.Y.Z`
+     and `commit == tag commit`, else it aborts and production is untouched;
+   - copies ONLY `hn-reader-cloud` (atomic, sha256 verified) and `Dockerfile`
+     from `/root/hn-reader-test` to `/root/hn-reader`; it never copies `.env`,
+     `docker-compose.yml`, `Caddyfile.site`, `deploy.sh`, `smoke.sh` or
+     `.last-good-image` (staging-specific secrets/ports/allowlist);
+   - backs up compose/binary/Dockerfile under
+     `/root/hn-reader/backups/promote-<timestamp>/`, builds
+     `hn-reader-cloud:X.Y.Z` from the copied binary, rewrites the server
+     `image:` line in the production compose, runs
+     `docker compose up -d --force-recreate server` (database untouched), and
+     gates on `127.0.0.1:8082/health` (`status=ok`, `version=X.Y.Z`,
+     `commit=tag commit`);
+   - on failure it restores the previous compose/image and waits for
+     `status=ok`; on success it records `.last-good-image`.
+
+Manual promotion if the release job failed (same precondition checks):
+
 ```bash
-# build on the workstation, upload, then:
-cd /root/hn-reader
-docker build -t hn-reader-cloud:1.3.2 .
-docker compose up -d server
+ssh h43 "bash -s -- --version X.Y.Z --commit <full sha>" < deploy/h43/promote.sh
 ```
 
-Keep the previous image tag for rollback.
+Keep the previous image tag for rollback (`.last-good-image`).
 
 ## Rollback
 

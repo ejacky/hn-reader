@@ -27,10 +27,10 @@ import (
 //	-ldflags "-X main.version=1.3.4 -X main.Commit=<40-hex sha>"
 //
 // Release builds use the bare tag version (X.Y.Z); main/branch builds use
-// "<last tag>-dev.<sha7>" (or "dev.<sha7>"). The source default is only a
+// "<last tag>+<sha7>" (or "0.0.0+<sha7>"). The source default is only a
 // placeholder for local `go build` runs without ldflags.
 var (
-	version = "dev"
+	version = "0.0.0"
 	Commit  = ""
 )
 

@@ -1,4 +1,6 @@
-# 每个 v* tag 自动产出发布物：Windows 安装包 + 扩展包 + 校验和。
+# 发布 GitHub Release 时产出发布物并提升到生产：Windows 安装包 + 扩展包 + 校验和 +
+# 打 tag 版本的云镜像；随后把 h43 测试环境验证过的程序文件复制到正式环境。
+# 只推 git tag 不会触发本工作流（它只触发 staging 部署，见 deploy-staging.yml）。
 #
 # 为什么是 windows-latest：安装包本来就是 Windows 产物，installer/setup.nsi 里
 # File "..\server\hn-reader.exe" 用的是反斜杠路径，在 Windows 上不需要改写脚本；
@@ -9,8 +11,8 @@
 name: Release artifacts
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -21,7 +23,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-artifacts-${{ inputs.tag || github.ref_name }}
+  group: release-artifacts-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -29,12 +31,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref_name }}
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
 
       - uses: actions/setup-go@v5
         with:
@@ -161,11 +163,11 @@ jobs:
       contents: read
       packages: write
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref_name }}
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
       - name: Compute version and commit
         run: |
           set -euo pipefail
@@ -209,6 +211,39 @@ jobs:
             VERSION=${{ env.VERSION }}
             COMMIT=${{ env.COMMIT }}
 
+  promote-production:
+    name: Promote staging artifact to production (h43)
+    needs: [package, cloud-image]
+    if: github.event_name == 'release' && github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      SSH_OPTS: -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o StrictHostKeyChecking=yes -o User=root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.H43_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.H43_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Promote the staged build to production
+        run: |
+          set -euo pipefail
+          H="${{ vars.H43_HOST }}"
+          VERSION="${TAG#v}"
+          COMMIT="$(git rev-parse HEAD)"
+          echo "promoting $TAG ($COMMIT) from staging to production on $H"
+          ssh $SSH_OPTS "$H" "bash -s -- --version '$VERSION' --commit '$COMMIT'" < deploy/h43/promote.sh
+
   # 发版记录。close-issues 说的是 issue *做完了*，没人说是哪个版本发出去的，
   # "v0.2.0 里有什么"就只能靠翻 git 历史。
   #
@@ -216,12 +251,11 @@ jobs:
   # 和关闭用的是同一个信号。没有按关闭时间划窗口，也没有推断，所以 milestone
   # 不会和它声称包含的 issue 打架。
   #
-  # 这个仓库的 tag 是制品指针（生产部署是人工流水线），所以等 package 绿就够，
-  # 不等部署。
+  # 等 release artifacts 与生产提升都成功，才把本版 done 的 issue 归入 milestone。
   mark-release:
     name: Put this release's issues in its milestone
-    needs: [package, cloud-image]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package, cloud-image, promote-production]
+    if: github.event_name == 'release' && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -236,7 +270,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
 

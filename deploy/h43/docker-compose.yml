@@ -43,7 +43,9 @@ services:
         max-file: "3"
 
   server:
-    image: hn-reader-cloud:1.3.2
+    # Promotion script rewrites this line to the release tag image; the
+    # variable form is for a fresh checkout / manual `docker compose` runs.
+    image: ${IMAGE_TAG:-hn-reader-cloud:1.3.2}
     build:
       context: .
       dockerfile: Dockerfile

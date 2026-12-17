@@ -1,7 +1,7 @@
-# Derived from git: exact vX.Y.Z tag -> X.Y.Z; otherwise <last tag>-dev.<sha7>
+# Derived from git: exact vX.Y.Z tag -> X.Y.Z; otherwise <last tag>+<sha7> (SemVer build metadata)
 VERSION ?= $(shell git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null | sed 's/^v//')
 ifeq ($(strip $(VERSION)),)
-VERSION := $(shell base=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//'); if [ -n "$$base" ]; then echo "$$base-dev.$$(git rev-parse --short=7 HEAD)"; else echo "dev.$$(git rev-parse --short=7 HEAD)"; fi)
+VERSION := $(shell base=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//'); if [ -n "$$base" ]; then echo "$$base+$$(git rev-parse --short=7 HEAD)"; else echo "0.0.0+$$(git rev-parse --short=7 HEAD)"; fi)
 endif
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
 

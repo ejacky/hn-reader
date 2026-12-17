@@ -88,7 +88,7 @@ function Invoke-LocalFallback {
             $buildVersion = $exactTag.Substring(1)
         } else {
             $baseTag = (& git -C $tree describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>$null | Select-Object -First 1)
-            if ($baseTag) { $buildVersion = $baseTag.Trim().Substring(1) + "-dev.$sha7" } else { $buildVersion = "dev.$sha7" }
+            if ($baseTag) { $buildVersion = $baseTag.Trim().Substring(1) + "+$sha7" } else { $buildVersion = "0.0.0+$sha7" }
         }
         Write-Log "local fallback: building $sha7 from $Commit (version $buildVersion)"
         $saved = @{}

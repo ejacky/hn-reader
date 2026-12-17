@@ -86,20 +86,23 @@ gh run watch
   `deploy/h43-test/**`, `deploy/h43/Dockerfile` or the workflow itself.
   `main` matters: the merge result is what eventually ships, and a conflict
   resolved during a merge has never run anywhere else;
-- tags are not deployed automatically — to check a specific tag, run
+- pushes of `v*` tags also deploy staging (no path filter on tag pushes), so
+  staging carries the exact `vX.Y.Z` version before a GitHub Release promotes
+  it to production; a tag can also be deployed manually with
   `gh workflow run deploy-staging.yml --ref v1.3.2`;
 - `workflow_dispatch` on any **pushed** branch or tag (the workflow file must
   exist on that ref; `--ref` does not accept a raw SHA).
 
 Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
-`-X main.version=<last tag>-dev.<sha7> -X main.Commit=<full sha>` → upload binary
+`-X main.version=<last tag>+<sha7> -X main.Commit=<full sha>` (a clean `vX.Y.Z`
+tag push builds version `X.Y.Z`) → upload binary
 and deploy files → run `deploy.sh` on the host (health gate compares
 `/health.commit`, not the version string). Anything red stops before the host is
 touched; a failed health gate rolls the image back.
 
 Version rule (tag is the single source of truth): a build on a clean `vX.Y.Z`
 tag injects `version=X.Y.Z`; a `main` / branch build injects
-`version=<last tag>-dev.<sha7>`; every build also injects the full 40-hex
+`version=<last tag>+<sha7>` (no `dev`); every build also injects the full 40-hex
 `commit`. `/health` returns `{status, db, version, commit}`. Cloud version is
 therefore no longer a hand-edited constant: `cloud-server.yml` derives it,
 stamps it into both the binary and the Docker build args, and the
@@ -150,7 +153,7 @@ sshd still allows password authentication.
 cd server
 COMMIT=$(git rev-parse HEAD); SHA7=${COMMIT:0:7}; BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*' | sed 's/^v//')
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags cloud -trimpath \
-  -ldflags "-s -w -X main.version=${BASE}-dev.${SHA7} -X main.Commit=${COMMIT}" \
+  -ldflags "-s -w -X main.version=${BASE}+${SHA7} -X main.Commit=${COMMIT}" \
   -o ../deploy/h43-test/hn-reader-cloud ./cmd/hn-reader-cloud
 
 scp deploy/h43-test/hn-reader-cloud h43:/root/hn-reader-test/hn-reader-cloud.new
