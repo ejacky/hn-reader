@@ -97,7 +97,9 @@ Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
 before the host is touched; a failed health gate rolls the image back.
 
 The GitHub runner → h43 link is slow (measured 3.9 MB in 5 minutes), so the
-upload step is capped at **5 minutes** and usually times out. That is expected:
+upload step is capped at **5 minutes**; before the full upload a 256 KiB speed
+probe is sent and the run fails in ~20–30 s when the projected upload time
+exceeds the cap (no need to wait 5 minutes). That is expected:
 the workstation's local git `pre-push` hook (`.githooks/pre-push`) starts
 `scripts/staging-fallback.ps1` in the background after `git push origin main`.
 The watcher follows the `Deploy staging (h43)` run for that commit; when the run

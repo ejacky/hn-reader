@@ -116,6 +116,41 @@ jobs:
           echo "::error::cannot ssh to the staging host - check H43_SSH_KEY, H43_SSH_KNOWN_HOSTS and the security group"
           exit 1
 
+      # Uploading the 26 MB binary at the measured ~10 KB/s would never fit the
+      # 5-minute cap. Send a 256 KiB slice first (compressed like the real
+      # upload) and fail in ~20-30 s if the projected time for the whole binary
+      # exceeds 5 minutes - the workstation watcher then deploys locally via scp.
+      - name: Probe upload speed (fail fast if 5 minutes is not enough)
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          H="${{ vars.H43_HOST }}"
+          BIN="${RUNNER_TEMP}/hn-reader-cloud"
+          size="$(stat -c %s "$BIN")"
+          head -c 262144 "$BIN" > "${RUNNER_TEMP}/upload-probe.bin"
+          start="$(date +%s%N)"
+          set +e
+          timeout 20 scp -C $SSH_OPTS "${RUNNER_TEMP}/upload-probe.bin" "$H:$STAGING_DIR/.upload-probe"
+          rc=$?
+          set -e
+          ms=$(( ($(date +%s%N) - start) / 1000000 ))
+          got="$(ssh $SSH_OPTS "$H" "stat -c %s '$STAGING_DIR/.upload-probe' 2>/dev/null || echo 0")"
+          ssh $SSH_OPTS "$H" "rm -f '$STAGING_DIR/.upload-probe'" || true
+          [ "$got" -gt 0 ] || { echo "::error::upload probe wrote nothing (scp exit $rc)"; exit 1; }
+          [ "$ms" -gt 0 ] || ms=1
+          bps=$(( got * 1000 / ms ))
+          # ~15 s of the 300 s cap are reserved for scp overhead and the small files
+          need=$(( size * 1000 / 285 ))
+          echo "upload probe: $got bytes in ${ms} ms = $bps B/s (scp exit $rc); need >= $need B/s to move $size bytes in 5 min"
+          if [ "$bps" -lt "$need" ]; then
+            echo "::error::upload link too slow (${bps} B/s, need ${need} B/s) - failing fast so the local fallback can deploy"
+            exit 1
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::upload probe did not complete within 20 s - failing fast"
+            exit 1
+          fi
+
       - name: Upload binary and deploy files
         timeout-minutes: 5
         run: |

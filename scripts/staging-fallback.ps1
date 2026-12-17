@@ -43,6 +43,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# When this script is started from the git pre-push hook (Git for Windows sh),
+# `scp` on PATH can be Git's MSYS build, which fails silently in a detached
+# process. Pin the OpenSSH client shipped with Windows instead.
+$winOpenSsh = Join-Path $env:SystemRoot 'System32\OpenSSH'
+$ScpExe = if (Test-Path (Join-Path $winOpenSsh 'scp.exe')) { Join-Path $winOpenSsh 'scp.exe' } else { 'scp' }
+$SshExe = if (Test-Path (Join-Path $winOpenSsh 'ssh.exe')) { Join-Path $winOpenSsh 'ssh.exe' } else { 'ssh' }
+
 $root = (& git rev-parse --show-toplevel).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $root) { throw 'not inside a git work tree' }
 $logDir = Join-Path $root '.gotmp'
@@ -94,17 +101,17 @@ function Invoke-LocalFallback {
         $sha256 = (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant()
         Write-Log ("local fallback: built {0:N1} MB, sha256 {1}" -f ($size / 1MB), $sha256)
 
-        & scp $binary "${RemoteHost}:/root/hn-reader-test/hn-reader-cloud.new"
-        if ($LASTEXITCODE -ne 0) { throw 'scp of the binary failed' }
+        & $ScpExe $binary "${RemoteHost}:/root/hn-reader-test/hn-reader-cloud.new"
+        if ($LASTEXITCODE -ne 0) { throw "scp of the binary failed (exit $LASTEXITCODE)" }
         foreach ($f in 'deploy.sh', 'docker-compose.yml', 'Caddyfile.site') {
-            & scp (Join-Path $tree "deploy/h43-test/$f") "${RemoteHost}:/root/hn-reader-test/$f"
-            if ($LASTEXITCODE -ne 0) { throw "scp of $f failed" }
+            & $ScpExe (Join-Path $tree "deploy/h43-test/$f") "${RemoteHost}:/root/hn-reader-test/$f"
+            if ($LASTEXITCODE -ne 0) { throw "scp of $f failed (exit $LASTEXITCODE)" }
         }
-        & scp (Join-Path $tree 'deploy/h43/Dockerfile') "${RemoteHost}:/root/hn-reader-test/Dockerfile"
-        if ($LASTEXITCODE -ne 0) { throw 'scp of Dockerfile failed' }
+        & $ScpExe (Join-Path $tree 'deploy/h43/Dockerfile') "${RemoteHost}:/root/hn-reader-test/Dockerfile"
+        if ($LASTEXITCODE -ne 0) { throw "scp of Dockerfile failed (exit $LASTEXITCODE)" }
         Write-Log 'local fallback: uploaded binary and deploy files with scp'
 
-        & ssh $RemoteHost "chmod +x /root/hn-reader-test/deploy.sh && cd /root/hn-reader-test && ./deploy.sh --sha $sha7 --sha256 $sha256"
+        & $SshExe $RemoteHost "chmod +x /root/hn-reader-test/deploy.sh && cd /root/hn-reader-test && ./deploy.sh --sha $sha7 --sha256 $sha256"
         if ($LASTEXITCODE -ne 0) { throw "deploy.sh on $RemoteHost failed (exit $LASTEXITCODE)" }
         Write-Log "local fallback: staging deployed from workstation for $sha7"
     } finally {
