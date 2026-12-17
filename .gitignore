@@ -17,6 +17,8 @@ deploy/h43-test/backups/
 /extension/extension.zip
 # 本地保存的 release 备份（从 GitHub Release 下载，带校验和）
 /artifacts/
+# 升级前的本机备份：含 hn-reader.db 与 .env（里面有 LLM Key），绝不进仓库
+/.backup/
 server/cloud/.env
 server/cloud/*.exe
 server/cloud/cloud-server
