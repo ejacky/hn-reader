@@ -27,7 +27,7 @@ Internet ──80/443──▶ edge (independent project, /root/edge)
 | loopback port | `127.0.0.1:8082` | `127.0.0.1:8083` |
 | site | `hn-reader.whoareyou.ren` | `test.hn-reader.whoareyou.ren` |
 | access | public (rate limits + quota) | IP allowlist |
-| lifecycle | manual deploy | `push` to `main` (and `dev`/`fix/**`/`feat/**` for pre-merge checks) deploys automatically |
+| lifecycle | manual deploy | `push` to `main` → GitHub Actions runs tests, then deploys automatically |
 
 They share exactly one thing: the `edge` network. A staging deploy cannot
 restart, replace or reconfigure a production container.
@@ -82,7 +82,7 @@ gh run watch
 
 `.github/workflows/deploy-staging.yml` deploys on:
 
-- `push` to `main`, `dev`, `fix/**`, `feat/**` that touches `server/**`,
+- `push` to `main` that touches `server/**`,
   `deploy/h43-test/**`, `deploy/h43/Dockerfile` or the workflow itself.
   `main` matters: the merge result is what eventually ships, and a conflict
   resolved during a merge has never run anywhere else;
@@ -95,6 +95,11 @@ Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
 `-X main.buildSuffix=-staging.<sha>` → upload binary and deploy files → run
 `deploy.sh` on the host → assert `/health` reports that sha. Anything red stops
 before the host is touched; a failed health gate rolls the image back.
+
+The GitHub runner → h43 link is slow (tens of KB/s): the 26 MB upload has taken
+17–25+ minutes, so the job timeout is 60 minutes. h43 needs nothing beyond SSH
+and Docker — no git, no bare repo, no registry; the transport is plain `scp`
+plus the existing `deploy.sh`.
 
 Concurrency is serialised (`cancel-in-progress: false`), so two quick pushes
 deploy one after the other instead of fighting.
