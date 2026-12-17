@@ -42,7 +42,7 @@ HN Reader 由三部分组成：**Chrome 扩展**、**Go 后端**、**一个 LLM*
 | `server/internal/site/` | 内嵌落地页（`static/`） | 改官网文案 |
 | `deploy/h43/` | 生产 compose / Caddy 片段 / Dockerfile | 部署、改环境变量 |
 | `deploy/h43-test/` | staging（同机不同项目） | 上线前验证 |
-| `.github/workflows/` | 测试、镜像、staging、发版、关 issue | CI 变红 |
+| `.github/workflows/` | 测试、镜像、发版、关 issue（staging 由本机 git push 钩子部署） | CI 变红 |
 
 ---
 
@@ -373,7 +373,7 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 
 ### staging（同机，独立项目）
 
-`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main`（以及 `dev`/`fix/**`/`feat/**`）自动部署，用于上线前验证。
+`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃，用于上线前验证。部署由**工作站 `git push`** 触发：`scripts/deploy-staging.ps1` 在干净工作区交叉编译 linux/amd64 云二进制（`buildSuffix=-staging.<sha7>`），把「HEAD 树 + 二进制 + meta」打成部署提交推到 h43 的裸仓库 `/root/hn-reader-deploy.git`；`post-receive` 钩子（模板 `deploy/git-hook/post-receive`）校验来源提交与 sha256、从同一提交刷新部署文件并调用 `/root/hn-reader-test/deploy.sh --sha --sha256`（健康门、失败回滚）。GitHub Actions 不再自动部署 staging。
 
 ### 本地发行
 
@@ -397,7 +397,6 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 | `cloud-server.yml` | server/deploy/docs/README 变更 | `go test ./...`（本地模式）、`go test -tags cloud ./...`、`go vet`、构建云二进制、**强制校验不带 tag 不能构建**、push 时推镜像到 GHCR |
 | `extension-i18n.yml` | extension 变更 | `node scripts/check-i18n.mjs` 校验两套语言包 key 一致；`node scripts/check-popup.mjs` 校验 popup 结构 |
 | `installer-smoke.yml` | installer / 本地入口 / config / manifest 变更 | 在 `windows-latest` 跑 `scripts/installer-smoke.ps1` 的 `fresh` 与 `legacy` 两条路径 |
-| `deploy-staging.yml` | main / 分支 | 构建并部署 staging |
 | `release-artifacts.yml` | `v*` tag | 构建安装包、跑 `fresh` smoke、打扩展 zip、写 `SHA256SUMS` 上传 Release；`mark-release` 归集 milestone |
 | `close-issues.yml` | 被上面两个复用 | 检查绿后按 `Done #N` 关 issue |
 
