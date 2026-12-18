@@ -1,4 +1,4 @@
-# v1.3.4 发版材料（Phase 1：代码与材料就绪，待 Windows 实机验证后发版）
+# v1.3.4 发版材料（已发布）
 
 2026-11-16 准备。扩展版本 `1.3.4`；本地服务改为 per-user 安装，云服务无行为变更，本次**不部署**，生产 `/health` 保持 `1.3.2`。
 
@@ -6,8 +6,9 @@
 
 | 材料 | 状态 | 位置 |
 |---|---|---|
-| 安装包 | ⏳ Phase 2 由 `release-artifacts` 生成 | Release `v1.3.4` 的 `HNReader-Setup-1.3.4.exe` |
-| 扩展包 | ⏳ Phase 2 由 `release-artifacts` 生成 | `HNReader-extension-1.3.4.zip` |
+| 安装包 | ✅ 已随 Release 发布（2026-12-17） | Release `v1.3.4` 的 `HNReader-Setup-1.3.4.exe` |
+| 扩展包 | ✅ 已随 Release 发布（2026-12-17） | `HNReader-extension-1.3.4.zip` |
+| 商店上线 | ⏳ 截至 2026-12-18 商店更新源仍为 `1.3.3`；1.3.4 提交/审核无记录 | — |
 | 版本号 | ✅ `1.3.4` | [extension/manifest.json](../../../extension/manifest.json) |
 | 摘要 | ✅ 来自软件包（未改） | `store-copy.txt` 的 Summary |
 | 商店截图 | ✅ 云模式首屏未变，沿用 v1.3.3 的 1280×800 截图 | [`screenshots/jt1.png`](screenshots/jt1.png) |
@@ -45,12 +46,15 @@
 - [ ] popup 本地模式显示 `本地服务 v1.3.4`
 - [ ] 卸载默认保留数据；`/DELETE_DATA=1` 才删除
 
+> 仓库内没有 Phase 2 实机验证结果记录，以上清单保持未勾选。
+
 ## 发布记录
 
-- tag：待 Phase 2
-- Release：待 Phase 2
-- milestone：待 Phase 2 确认包含 #35–#40
-- CWS：1.3.3 已于 2026-11-10 审核通过并上线；1.3.4 待 Windows 实机验证通过后再提交
+- tag：`v1.3.4`（2026-12-17，指向 `d631202`）
+- Release：https://github.com/ejacky/hn-reader/releases/tag/v1.3.4 （2026-12-17 07:17 UTC 发布；`HNReader-Setup-1.3.4.exe`、`HNReader-extension-1.3.4.zip`、`SHA256SUMS` 齐全；run `49999096462` 的 `package` 与 `mark-release` 均 success）
+- milestone：`v1.3.4` 包含 #35–#40（该 milestone 共 11 项关闭）
+- CWS：1.3.3 已于 2026-11-10 审核通过并上线；截至 2026-12-18 更新源仍为 1.3.3，1.3.4 的提交/审核没有记录
+- 收尾：#41 因提交信息缺 `Done #41` 未随发版自动关闭；owner 确认后由 `Done #41` 提交关闭
 
 ## 备注
 
