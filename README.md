@@ -58,7 +58,7 @@ hn-reader/
 
 > 当前云服务域名：`https://hn-reader.whoareyou.ren`（同域 `/` 是产品落地页，`/api/*` 是扩展调用的接口；
 > staging 为 `https://test.hn-reader.whoareyou.ren`，联调时用 `hn_reader_cloud_url` 覆盖键切换，
-> 见 [deploy/h43-test/README.md](deploy/h43-test/README.md)）
+> 见 [deploy/h43-test/README.md](deploy/h43-test/README.md) 的「把本机扩展连到测试环境（staging）」一节）
 
 ### 方式二：本地服务（可选）
 
