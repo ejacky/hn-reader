@@ -70,16 +70,17 @@ node scripts/store-copy.mjs docs/releases/v1.3.1 --stdout   # 只打印
 
 ## 本地备份
 
-要用的时候从 Release 下，放在 `artifacts/v<版本>/`（**已 gitignore**，进不了仓库）：
+每次推送 `v*` tag 时，本机 `.githooks/pre-push` 会同时启动两个后台 watcher：一个负责 staging 降级部署（`scripts/staging-fallback.ps1`），另一个 `scripts/release-sync.ps1` 等待该 tag 的 GitHub Release 发布、三个附件（`HNReader-Setup-<版本>.exe`、`HNReader-extension-<版本>.zip`、`SHA256SUMS`）齐全后，自动下载并按 `SHA256SUMS` 校验，再放进 `artifacts/v<版本>/`（**已 gitignore**，进不了仓库）。日志在 `.gotmp/release-sync.log`；Release 已发布且文件校验通过时重复运行会幂等跳过。
+
+Release 在推 tag 之后过很久才发布、或机器重启导致 watcher 没跑，可以手工补齐单个版本（`-Once` 不轮询，未就绪直接返回失败）：
 
 ```powershell
-New-Item -ItemType Directory -Force artifacts\v1.3.1 | Out-Null
-gh release download v1.3.1 --pattern "HNReader-extension-1.3.1.zip" --dir artifacts\v1.3.1
-gh release download v1.3.1 --pattern "SHA256SUMS" --dir artifacts\v1.3.1
-(Get-FileHash -Algorithm SHA256 artifacts\v1.3.1\HNReader-extension-1.3.1.zip).Hash.ToLower()  # 与 SHA256SUMS 对照
+pwsh -NoProfile -File scripts/release-sync.ps1 -Tag v1.3.6 -Once
 ```
 
 `artifacts/` 只是本机缓存：删了随时能从 Release 再下，所以不用备份它本身，也不要提交。
+
+需要单独重下某个附件时仍可用 `gh release download v1.3.6 --pattern "HNReader-extension-1.3.6.zip" --dir artifacts\v1.3.6`，下载后与 `SHA256SUMS` 对照。
 
 ## 新版本目录怎么建
 

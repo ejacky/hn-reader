@@ -15,7 +15,7 @@
 #     checks both). Unknown diff state fails open (starts the watcher).
 #
 # Enable once per clone:  git config core.hooksPath .githooks
-# Watcher log: .gotmp/staging-fallback.log
+# Watcher logs: .gotmp/staging-fallback.log, .gotmp/release-sync.log
 remote="$1"
 url="$2"
 
@@ -88,6 +88,12 @@ EOF
 
 	if command -v pwsh >/dev/null 2>&1; then
 		( pwsh -NoProfile -File "$root/scripts/staging-fallback.ps1" -Commit "$commit_sha" -RefName "$ref_name" -RefKind "$ref_kind" </dev/null >/dev/null 2>&1 & )
+		if [ "$ref_kind" = "tag" ] && [ -f "$root/scripts/release-sync.ps1" ]; then
+			# After the tag is pushed the Release may be published later from the
+			# GitHub UI; this background watcher mirrors the published assets into
+			# the gitignored artifacts/v<version>/ cache on this workstation.
+			( pwsh -NoProfile -File "$root/scripts/release-sync.ps1" -Tag "$ref_name" </dev/null >/dev/null 2>&1 & )
+		fi
 	fi
 done
 exit 0
