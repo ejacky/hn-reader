@@ -2,7 +2,7 @@ name: Installer smoke
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - 'installer/**'
       - 'server/cmd/hn-reader/**'
