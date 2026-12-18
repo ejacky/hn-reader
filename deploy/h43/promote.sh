@@ -18,7 +18,7 @@
 #   2. backs up the production binary / compose / Dockerfile
 #   3. docker build hn-reader-cloud:<X.Y.Z> from the copied binary
 #   4. updates the production compose image line and recreates only `server`
-#   5. gates on 127.0.0.1:8082 /health (status ok + commit + version)
+#   5. gates on 127.0.0.1:8082 /health (status ok + commit + version + env=production)
 #   6. on failure restores the previous compose/image and waits for status ok
 set -uo pipefail
 
@@ -60,10 +60,12 @@ stage="$(health "$STAGE_HEALTH")" || fail "staging /health unreachable at $STAGE
 stage_status="$(field status "$stage")"
 stage_version="$(field version "$stage")"
 stage_commit="$(field commit "$stage")"
+stage_env="$(field env "$stage")"
 [ "$stage_status" = "ok" ] || fail "staging is not healthy: $stage"
 [ "$stage_commit" = "$COMMIT" ] || fail "staging commit '$stage_commit' != tag commit '$COMMIT' - deploy this tag to staging first"
 [ "$stage_version" = "$VERSION" ] || fail "staging version '$stage_version' != tag version '$VERSION' - the tag build must be deployed to staging first"
-ok "staging is the verified tag build: $VERSION ($COMMIT)"
+[ "$stage_env" = "staging" ] || fail "staging /health env is '$stage_env', not 'staging' - staging is misconfigured and must not be promoted"
+ok "staging is the verified tag build: $VERSION ($COMMIT, env=$stage_env)"
 
 # ---- 2. backup -------------------------------------------------------------
 ts="$(date -u +%Y%m%d-%H%M%S)"
@@ -117,35 +119,36 @@ if ! docker compose up -d --force-recreate server >/dev/null 2>&1; then
 fi
 
 # ---- 6. health gate --------------------------------------------------------
-wait_prod() { # $1=version $2=commit (empty = any status ok)
-	local want_v="$1" want_c="$2" i h st v c
+wait_prod() { # $1=version $2=commit $3=env (all empty = any status ok, used by rollback)
+	local want_v="$1" want_c="$2" want_e="$3" i h st v c e
 	for i in $(seq 1 30); do
 		h="$(health "$PROD_HEALTH" 2>/dev/null)" || { sleep 2; continue; }
 		st="$(field status "$h")"
 		if [ "$st" = "ok" ]; then
-			if [ -z "$want_v" ]; then return 0; fi
+			if [ -z "$want_v" ] && [ -z "$want_c" ] && [ -z "$want_e" ]; then return 0; fi
 			v="$(field version "$h")"
 			c="$(field commit "$h")"
-			if [ "$v" = "$want_v" ] && [ "$c" = "$want_c" ]; then return 0; fi
+			e="$(field env "$h")"
+			if [ "$v" = "$want_v" ] && [ "$c" = "$want_c" ] && [ "$e" = "$want_e" ]; then return 0; fi
 		fi
 		sleep 2
 	done
 	return 1
 }
 
-if wait_prod "$VERSION" "$COMMIT"; then
+if wait_prod "$VERSION" "$COMMIT" "production"; then
 	printf '%s\n' "$new_image" > .last-good-image
-	ok "production is healthy: version=$VERSION commit=$COMMIT image=$new_image"
+	ok "production is healthy: version=$VERSION commit=$COMMIT env=production image=$new_image"
 	docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^hn-reader-cloud:[0-9]' | tail -n +$((KEEP_IMAGES + 1)) | xargs -r docker rmi >/dev/null 2>&1 || true
 	echo
 	echo "production promoted: https://hn-reader.whoareyou.ren (loopback: $PROD_HEALTH)"
 	exit 0
 fi
 
-echo "FAIL production never reported version=$VERSION commit=$COMMIT; rolling back to $old_image" >&2
+echo "FAIL production never reported version=$VERSION commit=$COMMIT env=production; rolling back to $old_image" >&2
 cp -p "$bak/docker-compose.yml" docker-compose.yml
 if docker image inspect "$old_image" >/dev/null 2>&1; then
-	if IMAGE_TAG="$old_image" docker compose up -d --force-recreate server >/dev/null 2>&1 && wait_prod "" ""; then
+	if IMAGE_TAG="$old_image" docker compose up -d --force-recreate server >/dev/null 2>&1 && wait_prod "" "" ""; then
 		echo "FAIL rolled back to $old_image and production is serving again" >&2
 	else
 		echo "FAIL rolled back to $old_image but production is STILL unhealthy - needs a human" >&2

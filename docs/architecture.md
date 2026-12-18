@@ -124,7 +124,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 | `preloadArticles` / `preloadStatus` | `POST /api/summarize/article/preload`、`GET .../preload-status` |
 | `getConfig` / `setConfig` | 本地 `chrome.storage` |
 | `ensureCloudToken` | `POST /auth/anonymous` |
-| `probeConnection` | `GET /health`（3 秒超时） |
+| `probeConnection` | `GET /health`（3 秒超时，匿名、不带 Authorization、`cache: no-store`；非 2xx 视为未连接） |
 
 存储键（`chrome.storage.local`）：`hn_reader_mode`、`hn_reader_cloud_token`、`hn_reader_cloud_url`（staging 覆盖）、`hn_reader_server_url`、`hn_reader_language`、`hn_reader_ui_language`、`hn_reader_language_open`、`hn_reader_auto_preload`、`hn_reader_cloud_auto_auth_failed`。
 
@@ -132,9 +132,11 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 本地模式的版本可见性：popup 在本地模式、连接成功时显示本地服务版本；扩展比服务端新时给出 `releases/latest` 下载入口（1.3.4 起）。
 
+云端环境可见性：`config.js` 的 `classifyCloudEnvironment(baseUrl, serverEnv)` 以地址 origin 为官方身份锚点（`https://hn-reader.whoareyou.ren` 正式、`https://test.hn-reader.whoareyou.ren` 测试，须 https/无凭据/默认端口/根路径）；`/health.env` 只作运行证据：缺失（旧服务端）按地址兜底，矛盾显示“环境标识不一致”，官方地址 + 未知值显示“未知环境”，其他地址显示“自定义云端”。popup 连接条与欢迎页共用 `env-badge.js` 的 `renderEnvironmentBadge`；local 模式不显示。Caddy 的 `X-Env: staging` 头只作边缘标记（扩展无 test 域 host permission、CORS 未暴露该头，不读它）。
+
 ### 4.2 HTTP 层
 
-启动流程（云）：`config.LoadCloud()` → `storage.NewPostgres()`（启动即迁移）→ `api.NewCloud()` → `RegisterRoutes` → `site.Register`（落地页）→ 监听 `:8080`。
+启动流程（云）：`config.LoadCloud()` → `storage.NewPostgres()`（启动即迁移）→ `api.NewCloud()` → `RegisterRoutes` → `site.Register(r, server.Environment())`（落地页）→ 监听 `:8080`。
 
 中间件顺序：`gin.Logger` → `gin.Recovery` → `CORS(*)` → `bodyLimit(256KB)` → `authMiddleware` → `apiLimit` → 各端点限流。
 
@@ -144,7 +146,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 | 方法 | 路径 | 限流 | 说明 |
 |---|---|---|---|
-| GET | `/health` | — | `{status, version, commit, db}`，DB 不通返回 503；`version` 来自 tag（tag 构建 `X.Y.Z`，main 构建 `<last tag>+<sha7>`），`commit` 是 40 位提交 sha |
+| GET | `/health` | — | `{status, version, commit, db, env}`，DB 不通返回 503（同样带 env）；`version` 来自 tag（tag 构建 `X.Y.Z`，main 构建 `<last tag>+<sha7>`），`commit` 是 40 位提交 sha，`env` 是运行时环境：cloud 读 `APP_ENV`（默认 `production`，未知值→`unknown`），local 恒为 `local`——**不是** ldflags（promote 会把 staging 同一二进制复制到生产）；version/commit 在发布后两个环境可能相同，不能用来区分环境 |
 | POST | `/auth/anonymous` | 5/时、20/天（按 IP） | 建匿名用户，返回 `token` |
 | GET | `/auth/me` | — | 当前用户与配额 |
 | POST | `/api/summarize/article` | 20/分 | 文章摘要（三级缓存） |
@@ -373,7 +375,7 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 
 ### staging（同机，独立项目）
 
-`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main` 或 `v*` tag 后触发两条线：① GitHub Actions 的 `deploy-staging.yml` 先跑两套 `go test` 与 `go vet`，通过后交叉编译 linux/amd64 云二进制（main：`-X main.version=<last tag>+<sha7> -X main.Commit=<full sha>`；tag：`main.version=X.Y.Z`）；上传前先发 256 KiB 测速片段，按 285 秒预算推算，速度不够则在约 20–30 秒内直接失败，**上传步骤本身上限 5 分钟**（runner→h43 实测 5 分钟约 3.9 MB，通常会超时）；② 工作站本地 git `pre-push` 钩子（`.githooks/pre-push`，需 `git config core.hooksPath .githooks`）只为**会触发 deploy-staging 的 push**启动 `scripts/staging-fallback.ps1`：`v*` tag 总是；`main` 只有净改动命中 `server/**`、`deploy/h43-test/**`、`deploy/h43/Dockerfile`、`.github/workflows/deploy-staging.yml` 才启动（diff 失败 fail-open，删除 ref 跳过），并传 `-RefName main|<tag>` / `-RefKind main|tag`。watcher 只认 `event=push && headSha==Commit && headBranch==RefName` 的 run；取消 run 后先等它 `completed`，且没有其他 queued/in_progress 的 deploy-staging run 才降级：在临时 `git worktree` 里构建同一 commit，把二进制与部署文件 `scp` 到唯一的 `.incoming/local-<ts>-<pid>/`，再调用该目录的 `deploy.sh`。Actions 也上传到唯一的 `.incoming/run-<id>-<attempt>/` 后调用同一脚本。`deploy.sh` 用 h43 已有的 `/usr/bin/flock` 对 `.deploy.lock` 加锁，锁内依次做：校验 sha256 → 检查 `/health`（status ok + commit 前缀 + **精确 version** 相同才幂等跳过；`main` 还按客户端算的 `git rev-list --count` generation 跳过过期构建，**tag 构建不因较旧而跳过**，必须得到精确 `X.Y.Z`）→ 安装 incoming 文件 → `docker build` → 只重建 `web` → 健康门（commit + version）→ 失败回滚。Actions、本机 watcher、其他 clone、手动运行因此共用同一把主机锁。本机 `.gotmp/staging-fallback.lock` 文件锁只做本地构建减负且争用时等待（有超时，不静默跳过）。h43 上不需要 git、裸仓库或 registry，只有原有的 SSH + Docker + `flock` + `/root/hn-reader-test`。
+`hn-reader-test` 项目，域名 `test.hn-reader.whoareyou.ren`，`127.0.0.1:8083`，IP 白名单，数据库可随时丢弃。push 到 `main` 或 `v*` tag 后触发两条线：① GitHub Actions 的 `deploy-staging.yml` 先跑两套 `go test` 与 `go vet`，通过后交叉编译 linux/amd64 云二进制（main：`-X main.version=<last tag>+<sha7> -X main.Commit=<full sha>`；tag：`main.version=X.Y.Z`）；上传前先发 256 KiB 测速片段，按 285 秒预算推算，速度不够则在约 20–30 秒内直接失败，**上传步骤本身上限 5 分钟**（runner→h43 实测 5 分钟约 3.9 MB，通常会超时）；② 工作站本地 git `pre-push` 钩子（`.githooks/pre-push`，需 `git config core.hooksPath .githooks`）只为**会触发 deploy-staging 的 push**启动 `scripts/staging-fallback.ps1`：`v*` tag 总是；`main` 只有净改动命中 `server/**`、`deploy/h43-test/**`、`deploy/h43/Dockerfile`、`.github/workflows/deploy-staging.yml` 才启动（diff 失败 fail-open，删除 ref 跳过），并传 `-RefName main|<tag>` / `-RefKind main|tag`。watcher 只认 `event=push && headSha==Commit && headBranch==RefName` 的 run；取消 run 后先等它 `completed`，且没有其他 queued/in_progress 的 deploy-staging run 才降级：在临时 `git worktree` 里构建同一 commit，把二进制与部署文件 `scp` 到唯一的 `.incoming/local-<ts>-<pid>/`，再调用该目录的 `deploy.sh`。Actions 也上传到唯一的 `.incoming/run-<id>-<attempt>/` 后调用同一脚本。`deploy.sh` 用 h43 已有的 `/usr/bin/flock` 对 `.deploy.lock` 加锁，锁内依次做：校验 sha256 → 检查 `/health`（status ok + commit 前缀 + **精确 version** + **`env=staging`** 相同才幂等跳过；`main` 还按客户端算的 `git rev-list --count` generation 跳过过期构建，**tag 构建不因较旧而跳过**，必须得到精确 `X.Y.Z`）→ 安装 incoming 文件 → `docker build` → 只重建 `web` → 健康门（commit + version + `env=staging`）→ 失败回滚（旧镜像没有 env 仍可回滚）。staging compose 显式设置 `APP_ENV: staging`；生产依赖默认 `production`（仓库模板也显式声明）。Actions、本机 watcher、其他 clone、手动运行因此共用同一把主机锁。本机 `.gotmp/staging-fallback.lock` 文件锁只做本地构建减负且争用时等待（有超时，不静默跳过）。h43 上不需要 git、裸仓库或 registry，只有原有的 SSH + Docker + `flock` + `/root/hn-reader-test`。
 
 ### 本地发行
 
@@ -386,7 +388,7 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 
 ### 发版
 
-推 `v*` tag → `deploy-staging` 以精确 tag 版本 `X.Y.Z` 重新部署 staging（不触发 `Release artifacts`）→ 在 GitHub 发布 Release（published）→ `release-artifacts.yml` 在 `windows-latest` 构建安装包 + `HNReader-extension-<v>.zip` + `SHA256SUMS` 上传 Release、构建推送打 tag 版本的云镜像 → `promote-production` job 通过 SSH 在 h43 上运行 `deploy/h43/promote.sh`：校验 staging `/health` 的 version/commit 等于 tag，复制 staging 的 `hn-reader-cloud` 与 `Dockerfile` 到 `/root/hn-reader`（不复制 `.env`/compose/Caddy 等 staging 专属文件），构建 `hn-reader-cloud:<X.Y.Z>`、切换生产 compose image、只重建 `server`、健康门校验 `/health` version+commit，失败回滚旧镜像 → `mark-release` 把区间内 `Done #N` 的 issue 归入同名 milestone → 手工上传商店、等审核。
+推 `v*` tag → `deploy-staging` 以精确 tag 版本 `X.Y.Z` 重新部署 staging（不触发 `Release artifacts`）→ 在 GitHub 发布 Release（published）→ `release-artifacts.yml` 在 `windows-latest` 构建安装包 + `HNReader-extension-<v>.zip` + `SHA256SUMS` 上传 Release、构建推送打 tag 版本的云镜像 → `promote-production` job 通过 SSH 在 h43 上运行 `deploy/h43/promote.sh`：校验 staging `/health` 的 version/commit 等于 tag 且 `env=staging`，复制 staging 的 `hn-reader-cloud` 与 `Dockerfile` 到 `/root/hn-reader`（不复制 `.env`/compose/Caddy 等 staging 专属文件），构建 `hn-reader-cloud:<X.Y.Z>`、切换生产 compose image、只重建 `server`、健康门校验 `/health` version+commit+`env=production`（回滚旧镜像只要求 status ok，旧二进制没有 env），失败回滚旧镜像 → `mark-release` 把区间内 `Done #N` 的 issue 归入同名 milestone → 手工上传商店、等审核。
 
 ---
 
@@ -395,9 +397,9 @@ LLM 或抓取失败 → ReleaseQuota(-1)
 | workflow | 触发 | 做什么 |
 |---|---|---|
 | `cloud-server.yml` | server/deploy/docs/README 变更 | `go test ./...`（本地模式）、`go test -tags cloud ./...`、`go vet`、构建云二进制、**强制校验不带 tag 不能构建**、push 时推镜像到 GHCR |
-| `extension-i18n.yml` | extension 变更 | `node scripts/check-i18n.mjs` 校验两套语言包 key 一致；`node scripts/check-popup.mjs` 校验 popup 结构 |
+| `extension-i18n.yml` | extension 变更 | `node scripts/check-i18n.mjs` 校验两套语言包 key 一致；`node scripts/check-cloud-env.mjs` 校验环境分类/徽章真值表；`node scripts/check-popup.mjs` 用 headless Chrome 校验 popup 版本行和环境徽章 |
 | `installer-smoke.yml` | installer / 本地入口 / config / manifest 变更 | 在 `windows-latest` 跑 `scripts/installer-smoke.ps1` 的 `fresh` 与 `legacy` 两条路径 |
-| `deploy-staging.yml` | `push` 到 main / `push` `v*` tag / 手动 dispatch | 测试 → 交叉编译 → 上传到 h43 唯一 `.incoming/run-<id>-<attempt>/`（上传步骤 5 分钟上限）→ `deploy.sh` 在主机 `flock` 内幂等/过期检查、部署 staging（健康门 commit+version、失败回滚）；超时/失败后由本机 pre-push 钩子启动的 `scripts/staging-fallback.ps1` 按 ref 精确匹配 run、等活跃 run 结束后上传到 `.incoming/local-*` 并调用同一锁内 `deploy.sh` 降级 |
+| `deploy-staging.yml` | `push` 到 main / `push` `v*` tag / 手动 dispatch | 测试 → 交叉编译 → 上传到 h43 唯一 `.incoming/run-<id>-<attempt>/`（上传步骤 5 分钟上限）→ `deploy.sh` 在主机 `flock` 内幂等/过期检查、部署 staging（健康门 commit+version+env=staging、失败回滚）；超时/失败后由本机 pre-push 钩子启动的 `scripts/staging-fallback.ps1` 按 ref 精确匹配 run、等活跃 run 结束后上传到 `.incoming/local-*` 并调用同一锁内 `deploy.sh` 降级 |
 | `release-artifacts.yml` | GitHub Release `published`（及手动 dispatch）；**push tag 不触发** | package：安装包、扩展 zip、`SHA256SUMS` 上传 Release；cloud-image：打 tag 版本云镜像推 GHCR；promote-production：调 `deploy/h43/promote.sh` 把 staging 验证过的程序文件复制到生产并健康门/回滚；`mark-release` 归集 milestone（仅非 prerelease） |
 | `close-issues.yml` | 被上面两个复用 | 检查绿后按 `Done #N` 关 issue |
 

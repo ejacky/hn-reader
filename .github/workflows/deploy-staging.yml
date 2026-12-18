@@ -217,6 +217,10 @@ jobs:
             echo "::error::/health does not report the expected version: $health"
             exit 1
           fi
+          if ! printf '%s' "$health" | grep -Fq '"env":"staging"'; then
+            echo "::error::/health does not report env=staging (APP_ENV missing or wrong in the staging compose?): $health"
+            exit 1
+          fi
 
       - name: Clean up incoming directory
         if: success()

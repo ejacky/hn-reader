@@ -9,6 +9,28 @@
   "connChecking": {
     "message": "Checking..."
   },
+  "envProduction": {
+    "message": "Production"
+  },
+  "envStaging": {
+    "message": "Staging"
+  },
+  "envCustom": {
+    "message": "Custom cloud"
+  },
+  "envUnknown": {
+    "message": "Unknown environment"
+  },
+  "envMismatch": {
+    "message": "Environment mismatch"
+  },
+  "envMismatchHint": {
+    "message": "The address suggests $address$, but the server reports $server$.",
+    "placeholders": {
+      "address": { "content": "$1" },
+      "server": { "content": "$2" }
+    }
+  },
   "preloadTitle": {
     "message": "Auto-load summaries"
   },

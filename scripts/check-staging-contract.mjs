@@ -11,6 +11,7 @@ const wf = read('.github/workflows/deploy-staging.yml');
 const hook = read('.githooks/pre-push');
 const watcher = read('scripts/staging-fallback.ps1');
 const deploy = read('deploy/h43-test/deploy.sh');
+const stagingCompose = read('deploy/h43-test/docker-compose.yml');
 
 const wfLines = wf.split(/\r?\n/);
 const onIdx = wfLines.findIndex((l) => /^on:/.test(l));
@@ -50,7 +51,12 @@ check(deploy.includes('flock -w 900 9'), 'deploy.sh must take the host flock');
 check(deploy.includes('.deploy.lock'), 'deploy.sh must use .deploy.lock');
 check(deploy.includes('--ref-kind') && deploy.includes('--generation') && deploy.includes('.last-deploy-generation'), 'deploy.sh must implement ref-kind/generation staleness');
 check(deploy.includes('--force'), 'deploy.sh must support --force');
-check(deploy.includes('wait_healthy "$SHA" "$EXP_VERSION"'), 'deploy.sh must gate on commit + expected version');
+check(deploy.includes('EXPECTED_ENV=staging'), 'deploy.sh must require env=staging for staging deployments');
+check(deploy.includes('wait_healthy "$SHA" "$EXP_VERSION" "$EXPECTED_ENV"'), 'deploy.sh must gate on commit + expected version + env');
+check(deploy.includes('cur_env" = "$EXPECTED_ENV"'), 'deploy.sh idempotent skip must require the expected env');
+check(stagingCompose.includes('APP_ENV: staging'), 'staging compose must set APP_ENV=staging');
+const promote = fs.readFileSync('deploy/h43/promote.sh', 'utf8');
+check(promote.includes('stage_env" = "staging"') && promote.includes('wait_prod "$VERSION" "$COMMIT" "production"'), 'promote.sh must require staging env and production env');
 
 if (fail.length) {
   console.error('FAIL');

@@ -32,7 +32,9 @@ hn-reader-server (Go, -tags cloud) ── hn-reader-db (PostgreSQL 16, no public
 - Since the release-promotion flow, production runs the program files verified
   in `/root/hn-reader-test` (see "Releasing" below): on a GitHub Release the
   staged `hn-reader-cloud` + `Dockerfile` are copied to `/root/hn-reader`,
-  built as `hn-reader-cloud:<X.Y.Z>` and gated on `/health` version + commit.
+  built as `hn-reader-cloud:<X.Y.Z>` and gated on `/health` version + commit +
+  `env=production` (the production container gets `production` by default when
+  `APP_ENV` is unset; the tracked compose also declares it explicitly).
 - PostgreSQL 16 pinned by digest; data in volume `hn-reader_pgdata`.
 - Site installed as `/root/edge/sites/hn-reader.caddy` from this directory's
   `Caddyfile.site`, with `request_body` limit and `header_up` overwrites for
@@ -241,13 +243,15 @@ is published** (`.github/workflows/release-artifacts.yml` job
 1. `git push origin main` → staging deploys automatically with
    `version = X.Y.Z+<sha7>`, `commit = <full sha>`.
 2. Verify staging (`https://test.hn-reader.whoareyou.ren`, loopback
-   `127.0.0.1:8083/health`): `status=ok`, `commit` equals the commit to release.
+   `127.0.0.1:8083/health`): `status=ok`, `commit` equals the commit to release,
+   and `env=staging`.
 3. `git tag vX.Y.Z && git push origin vX.Y.Z` → **does not** trigger
    `Release artifacts`; it redeploys staging with the exact `version = X.Y.Z`.
 4. Publish the GitHub Release for that tag → release assets are built and
    `promote-production` runs on h43:
-   - preconditions: staging `:8083/health` must be ok with `version == X.Y.Z`
-     and `commit == tag commit`, else it aborts and production is untouched;
+   - preconditions: staging `:8083/health` must be ok with `version == X.Y.Z`,
+     `commit == tag commit` and `env=staging`, else it aborts and production is
+     untouched;
    - copies ONLY `hn-reader-cloud` (atomic, sha256 verified) and `Dockerfile`
      from `/root/hn-reader-test` to `/root/hn-reader`; it never copies `.env`,
      `docker-compose.yml`, `Caddyfile.site`, `deploy.sh`, `smoke.sh` or
@@ -258,9 +262,10 @@ is published** (`.github/workflows/release-artifacts.yml` job
      `image:` line in the production compose, runs
      `docker compose up -d --force-recreate server` (database untouched), and
      gates on `127.0.0.1:8082/health` (`status=ok`, `version=X.Y.Z`,
-     `commit=tag commit`);
+     `commit=tag commit`, `env=production`);
    - on failure it restores the previous compose/image and waits for
-     `status=ok`; on success it records `.last-good-image`.
+     `status=ok` (old images without `env` still roll back); on success it
+     records `.last-good-image`.
 
 Manual promotion if the release job failed (same precondition checks):
 

@@ -18,6 +18,8 @@ const workRoot = join(root, '.gotmp', 'popup-test');
 const messages = JSON.parse(readFileSync(join(extensionDir, '_locales', 'en', 'messages.json'), 'utf8'));
 const manifest = JSON.parse(readFileSync(join(extensionDir, 'manifest.json'), 'utf8'));
 const currentVersion = manifest.version;
+const PROD_URL = 'https://hn-reader.whoareyou.ren';
+const STAGE_URL = 'https://test.hn-reader.whoareyou.ren';
 
 function findChrome() {
   for (const name of [process.env.CHROME, 'google-chrome', 'chromium', 'chromium-browser']) {
@@ -34,9 +36,31 @@ function findChrome() {
 
 const chrome = findChrome();
 const cases = [
-  { name: 'local-outdated', mode: 'local', serverVersion: '1.1.0', expectRow: true, expectLink: true },
-  { name: 'local-current', mode: 'local', serverVersion: currentVersion, expectRow: true, expectLink: false },
-  { name: 'cloud', mode: 'cloud', serverVersion: '1.3.2', expectRow: false, expectLink: false },
+  { name: 'local-outdated', mode: 'local', serverVersion: '1.1.0', expectRow: true, expectLink: true,
+    expectEnvHidden: true, expectConnText: 'Local server connected' },
+  { name: 'local-current', mode: 'local', serverVersion: currentVersion, expectRow: true, expectLink: false,
+    expectEnvHidden: true },
+  // Old production server, no env field: address fallback must still say Production.
+  { name: 'cloud', mode: 'cloud', serverVersion: '1.3.2', expectRow: false, expectLink: false,
+    expectEnvHidden: false, expectEnvText: 'Production', expectConnText: 'Cloud service connected' },
+  { name: 'cloud-production', mode: 'cloud', serverVersion: '1.3.5', expectRow: false, expectLink: false,
+    baseUrl: PROD_URL, serverEnv: 'production', expectEnvHidden: false, expectEnvText: 'Production' },
+  { name: 'cloud-staging', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
+    baseUrl: STAGE_URL, serverEnv: 'staging', expectEnvHidden: false, expectEnvText: 'Staging' },
+  // Old staging server, no env field: address fallback must still say Staging.
+  { name: 'cloud-staging-old-server', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
+    baseUrl: STAGE_URL, expectEnvHidden: false, expectEnvText: 'Staging' },
+  { name: 'cloud-staging-disconnected', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
+    baseUrl: STAGE_URL, connected: false, expectEnvHidden: false, expectEnvText: 'Staging',
+    expectConnText: 'Cloud service not connected' },
+  { name: 'cloud-mismatch', mode: 'cloud', serverVersion: '1.3.5', expectRow: false, expectLink: false,
+    baseUrl: STAGE_URL, serverEnv: 'production', expectEnvHidden: false, expectEnvText: 'Environment mismatch',
+    expectEnvTitle: 'The address suggests Staging, but the server reports Production.' },
+  { name: 'cloud-unknown', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
+    baseUrl: PROD_URL, serverEnv: 'qa', expectEnvHidden: false, expectEnvText: 'Unknown environment' },
+  { name: 'cloud-custom', mode: 'cloud', serverVersion: '1.3.5', expectRow: false, expectLink: false,
+    baseUrl: 'https://reader.example.com', serverEnv: 'production', expectEnvHidden: false,
+    expectEnvText: 'Custom cloud' },
 ];
 
 function mockScript(testCase) {
@@ -46,6 +70,7 @@ function mockScript(testCase) {
   const state = {
     hn_reader_mode: ${JSON.stringify(testCase.mode)},
     hn_reader_server_url: 'http://localhost:8080'
+    ${testCase.baseUrl ? `, hn_reader_cloud_url: ${JSON.stringify(testCase.baseUrl)}` : ''}
   };
   const extDir = 'file://' + ${JSON.stringify(join(workRoot, testCase.name, 'extension'))};
 
@@ -68,8 +93,10 @@ function mockScript(testCase) {
           response = {
             ok: true,
             data: {
-              connected: true,
-              info: { status: 'ok', version: ${JSON.stringify(testCase.serverVersion)} },
+              connected: ${testCase.connected !== false},
+              info: ${testCase.connected === false
+                ? 'null'
+                : `{ status: 'ok', version: ${JSON.stringify(testCase.serverVersion)}${testCase.serverEnv !== undefined ? `, env: ${JSON.stringify(testCase.serverEnv)}` : ''} }`},
               versionOk: true
             }
           };
@@ -151,7 +178,12 @@ setTimeout(() => {
     hidden: !row || row.hidden,
     text: document.getElementById('localVersionText')?.textContent || '',
     linkHidden: !link || link.hidden,
-    linkText: link?.textContent || ''
+    linkText: link?.textContent || '',
+    envHidden: !document.getElementById('envBadge') || document.getElementById('envBadge').hidden,
+    envText: document.getElementById('envBadge')?.textContent || '',
+    envTitle: document.getElementById('envBadge')?.title || '',
+    envClass: document.getElementById('envBadge')?.className || '',
+    connText: document.getElementById('connText')?.textContent || ''
   };
   document.body.setAttribute('data-test-result', JSON.stringify(payload));
 }, 2000);
@@ -190,10 +222,14 @@ for (const testCase of cases) {
   const textOk = testCase.expectRow ? result.text === `Local server v${testCase.serverVersion}` : true;
   const linkOk = result.linkHidden === !testCase.expectLink
     && (!testCase.expectLink || result.linkText === `v${currentVersion} available — download`);
-  const ok = rowOk && textOk && linkOk;
+  const envOk = result.envHidden === testCase.expectEnvHidden
+    && (testCase.expectEnvHidden || result.envText === testCase.expectEnvText);
+  const envTitleOk = !testCase.expectEnvTitle || result.envTitle === testCase.expectEnvTitle;
+  const connOk = !testCase.expectConnText || result.connText === testCase.expectConnText;
+  const ok = rowOk && textOk && linkOk && envOk && envTitleOk && connOk;
   if (!ok) {
     failed++;
-    console.error(`FAIL ${testCase.name}: ${JSON.stringify(result)}`);
+    console.error(`FAIL ${testCase.name}: ${JSON.stringify(result)}; expected env=${JSON.stringify({ hidden: testCase.expectEnvHidden, text: testCase.expectEnvText, title: testCase.expectEnvTitle, connText: testCase.expectConnText })}`);
   } else {
     console.log(`ok ${testCase.name}: ${JSON.stringify(result)}`);
   }

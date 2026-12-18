@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Connection
   const connIndicator = document.getElementById('connIndicator');
   const connText = document.getElementById('connText');
+  const envBadge = document.getElementById('envBadge');
 
   // Auto preload toggle
   const autoPreloadToggle = document.getElementById('autoPreloadToggle');
@@ -250,10 +251,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     connText.textContent = t('connChecking');
     connIndicator.style.color = '#999';
     statusEl.textContent = '';
+    // Show the target environment (from the configured address) immediately;
+    // the /health response below confirms it or flags a mismatch.
+    renderEnvironmentBadge(envBadge, cfg, undefined);
 
     const probe = await sendAction('probeConnection');
 
-    if (probe.ok && probe.data.connected) {
+    if (probe.ok && probe.data && probe.data.connected) {
+      renderEnvironmentBadge(envBadge, cfg, (probe.data.info || {}).env);
       connIndicator.style.color = '#008000';
       const info = probe.data.info || {};
       connText.textContent = cfg.mode === 'cloud' ? t('cloudConnected') : t('localConnected');
@@ -269,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       await loadServerData();
     } else {
+      renderEnvironmentBadge(envBadge, cfg, undefined);
       connIndicator.style.color = '#e00';
       connText.textContent = cfg.mode === 'cloud' ? t('cloudDisconnected') : t('localDisconnected');
       statusEl.textContent = probe.ok ? t('errCannotConnect') : (probe.error || t('errCannotConnect'));

@@ -35,6 +35,55 @@ const CONFIG = {
   }
 };
 
+// 只有这两个 exact HTTPS origin 才是官方环境。环境标签以地址为锚点：
+// 自定义/自建服务端无论自称什么，都不能显示成官方“正式环境”。
+const OFFICIAL_CLOUD_ORIGINS = {
+  production: 'https://hn-reader.whoareyou.ren',
+  staging: 'https://test.hn-reader.whoareyou.ren'
+};
+
+function officialCloudOrigin(baseUrl) {
+  let url;
+  try {
+    url = new URL(String(baseUrl || '').trim());
+  } catch (_) {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port
+      || url.pathname !== '/' || url.search || url.hash) {
+    return null;
+  }
+  return url.origin;
+}
+
+/**
+ * 云端环境标签。serverEnv 是 /health 的 env 字段（旧服务端缺失时为 undefined）。
+ * 返回 production | staging | custom | unknown | mismatch。
+ */
+function classifyCloudEnvironment(baseUrl, serverEnv) {
+  const origin = officialCloudOrigin(baseUrl);
+  if (!origin) {
+    try {
+      const url = new URL(String(baseUrl || '').trim());
+      return (url.protocol === 'http:' || url.protocol === 'https:') ? 'custom' : 'unknown';
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+  const missing = serverEnv === undefined || serverEnv === null;
+  if (origin === OFFICIAL_CLOUD_ORIGINS.production) {
+    if (missing || serverEnv === 'production') return 'production';
+    if (serverEnv === 'staging') return 'mismatch';
+    return 'unknown';
+  }
+  if (origin === OFFICIAL_CLOUD_ORIGINS.staging) {
+    if (missing || serverEnv === 'staging') return 'staging';
+    if (serverEnv === 'production') return 'mismatch';
+    return 'unknown';
+  }
+  return 'custom';
+}
+
 /**
  * 读取当前生效配置
  * @returns {Promise<{mode: string, baseUrl: string, token: string|null, email: string|null, serverUrl: string, language: string}>}
@@ -95,5 +144,8 @@ function buildAuthHeaders(cfg) {
 
 // 导出给 content scripts 和 popup 使用
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CONFIG, getReaderConfig, setReaderConfig, buildAuthHeaders };
+  module.exports = {
+    CONFIG, getReaderConfig, setReaderConfig, buildAuthHeaders,
+    classifyCloudEnvironment, OFFICIAL_CLOUD_ORIGINS
+  };
 }

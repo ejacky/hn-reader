@@ -12,9 +12,13 @@ import (
 )
 
 func newRouter() *gin.Engine {
+	return newRouterEnv("production")
+}
+
+func newRouterEnv(env string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	Register(r)
+	Register(r, env)
 	return r
 }
 
@@ -139,5 +143,27 @@ func TestUnknownPathKeepsDefault404(t *testing.T) {
 	body, _ := io.ReadAll(w.Body)
 	if strings.Contains(string(body), "<html") {
 		t.Error("unknown path served the landing page")
+	}
+}
+
+func TestStagingBannerOnlyAppearsInStaging(t *testing.T) {
+	production := get(t, newRouterEnv("production"), "/")
+	if strings.Contains(production.Body.String(), "env-banner") {
+		t.Error("production landing page must not carry the staging banner")
+	}
+
+	staging := get(t, newRouterEnv("staging"), "/")
+	body := staging.Body.String()
+	for _, want := range []string{"env-banner", `data-i18n="env.bannerTitle"`, `data-i18n="env.bannerBody"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("staging landing page missing %q", want)
+		}
+	}
+	// The banner is injected HTML, not a loosened policy.
+	if csp := staging.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "connect-src") {
+		t.Errorf("staging CSP changed unexpectedly: %q", csp)
+	}
+	if staging.Header().Get("X-Content-Type-Options") == "" {
+		t.Error("staging response lost its security headers")
 	}
 }

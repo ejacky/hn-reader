@@ -10,10 +10,15 @@ import (
 // Config holds all server configuration, shared by local and cloud modes.
 // Fields specific to one mode are simply left at their zero value in the other.
 type Config struct {
-	Port         string
-	LLMBaseURL   string
-	LLMAPIKey    string
-	LLMModel     string
+	Port       string
+	LLMBaseURL string
+	LLMAPIKey  string
+	LLMModel   string
+	// Environment is the deployment environment advertised by /health:
+	// production or staging for cloud, local for the desktop server. It is a
+	// runtime value (APP_ENV), never compiled in: promote copies the same
+	// staging-built binary to production.
+	Environment  string
 	DataDir      string // local data directory (database, .env, logs)
 	DatabasePath string // local SQLite path
 	DatabaseURL  string // cloud Postgres DSN
@@ -41,6 +46,26 @@ type Config struct {
 	PreloadMaxPending    int
 	PreloadQueueSize     int
 	HNBaseURL            string
+}
+
+const (
+	EnvProduction = "production"
+	EnvStaging    = "staging"
+	EnvLocal      = "local"
+	EnvUnknown    = "unknown"
+)
+
+// NormalizeEnvironment keeps the two real cloud environments and reports
+// anything else as unknown. Callers decide the default for an empty value:
+// cloud defaults to production, local is always local.
+func NormalizeEnvironment(raw string) string {
+	normalized := strings.ToLower(strings.TrimSpace(raw))
+	switch normalized {
+	case EnvProduction, EnvStaging:
+		return normalized
+	default:
+		return EnvUnknown
+	}
 }
 
 // getEnv reads an environment variable or returns a default.

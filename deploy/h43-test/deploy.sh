@@ -34,6 +34,7 @@ FRAGMENT=hn-reader-test.caddy
 STATE=.last-good-image
 GENSTATE=.last-deploy-generation
 HEALTH=http://127.0.0.1:8083/health
+EXPECTED_ENV=staging
 KEEP_IMAGES=3
 
 SHA=""
@@ -79,21 +80,24 @@ flock -w 900 9 || fail "another staging deploy holds .deploy.lock (waited 900s)"
 health_json() { curl -fsS -m 5 "$HEALTH" 2>/dev/null; }
 health_field() { printf '%s' "$1" | sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p"; }
 
-# wait_healthy <commit prefix, empty for any> <expected version, empty for any>
+# wait_healthy <commit prefix|empty> <expected version|empty> <expected env|empty>
 wait_healthy() {
-	local want_c="$1" want_v="$2" i h st c v
+	local want_c="$1" want_v="$2" want_e="$3" i h st c v e
 	for i in $(seq 1 30); do
 		h="$(health_json)" || { sleep 2; continue; }
 		st="$(health_field "$h" status)"
 		if [ "$st" = "ok" ]; then
-			if [ -z "$want_c" ] && [ -z "$want_v" ]; then
+			if [ -z "$want_c" ] && [ -z "$want_v" ] && [ -z "$want_e" ]; then
 				ok "health ok"
 				return 0
 			fi
 			c="$(health_field "$h" commit)"
 			v="$(health_field "$h" version)"
-			if [ -n "$c" ] && [[ "$c" == "$want_c"* ]] && { [ -z "$want_v" ] || [ "$v" = "$want_v" ]; }; then
-				ok "health ok: version=$v commit=$c"
+			e="$(health_field "$h" env)"
+			if [ -n "$c" ] && [[ "$c" == "$want_c"* ]] \
+				&& { [ -z "$want_v" ] || [ "$v" = "$want_v" ]; } \
+				&& { [ -z "$want_e" ] || [ "$e" = "$want_e" ]; }; then
+				ok "health ok: version=$v commit=$c env=$e"
 				return 0
 			fi
 		fi
@@ -114,7 +118,7 @@ if [ "$ROLLBACK" = 1 ]; then
 	ok "rolling back to $tag"
 	IMAGE_TAG="$tag" docker compose up -d --force-recreate web >/dev/null 2>&1 \
 		|| fail "compose up failed while rolling back"
-	wait_healthy "" "" || fail "rolled back to $tag but health still fails - this needs a human"
+	wait_healthy "" "" "" || fail "rolled back to $tag but health still fails - this needs a human"
 	ok "rollback complete: staging answers on $tag"
 	exit 0
 fi
@@ -146,12 +150,14 @@ cur="$(health_json || true)"
 cur_status="$(health_field "$cur" status)"
 cur_commit="$(health_field "$cur" commit)"
 cur_version="$(health_field "$cur" version)"
+cur_env="$(health_field "$cur" env)"
 if [ "$FORCE" = 0 ]; then
-	if [ "$cur_status" = "ok" ] && [ -n "$cur_commit" ] && [[ "$cur_commit" == "$SHA"* ]] && [ "$cur_version" = "$EXP_VERSION" ]; then
-		ok "target build already live (version=$cur_version commit=$cur_commit) - nothing to do"
+	if [ "$cur_status" = "ok" ] && [ -n "$cur_commit" ] && [[ "$cur_commit" == "$SHA"* ]] \
+		&& [ "$cur_version" = "$EXP_VERSION" ] && [ "$cur_env" = "$EXPECTED_ENV" ]; then
+		ok "target build already live (version=$cur_version commit=$cur_commit env=$cur_env) - nothing to do"
 		exit 0
 	fi
-	if [ "$REF_KIND" = "main" ] && [ "$cur_status" = "ok" ]; then
+	if [ "$REF_KIND" = "main" ] && [ "$cur_status" = "ok" ] && [ "$cur_env" = "$EXPECTED_ENV" ]; then
 		prev_gen=0
 		if [ -s "$GENSTATE" ]; then
 			prev_gen="$(cat "$GENSTATE")"
@@ -215,15 +221,15 @@ ok "image built: $IMAGE_TAG"
 docker compose up -d --force-recreate web >/dev/null 2>&1 || fail "docker compose up failed"
 
 # 3. Health gate.
-if ! wait_healthy "$SHA" "$EXP_VERSION"; then
-	echo "FAIL the health endpoint never reported version=$EXP_VERSION commit=$SHA*" >&2
+if ! wait_healthy "$SHA" "$EXP_VERSION" "$EXPECTED_ENV"; then
+	echo "FAIL the health endpoint never reported version=$EXP_VERSION commit=$SHA* env=$EXPECTED_ENV" >&2
 	if [ -s "$STATE" ]; then
 		prev_tag="$(cat "$STATE")"
 		if docker image inspect "$prev_tag" >/dev/null 2>&1; then
 			echo "FAIL rolling back to $prev_tag" >&2
 			IMAGE_TAG="$prev_tag" docker compose up -d --force-recreate web >/dev/null 2>&1
 			sleep 8
-			if wait_healthy "" ""; then
+			if wait_healthy "" "" ""; then
 				echo "FAIL rolled back to $prev_tag, which is serving again" >&2
 			else
 				echo "FAIL rolled back but staging is STILL unhealthy - this needs a human" >&2

@@ -97,10 +97,11 @@ async function apiRequest(method, path, body = null, retried = false) {
 async function probeConnection() {
   const cfg = await getReaderConfig();
   try {
-    const headers = buildAuthHeaders(cfg);
+    // /health is anonymous. Do not send the cloud token (or a JSON content
+    // type that triggers a preflight) to whatever address is configured.
     const resp = await fetch(`${cfg.baseUrl}/health`, {
       method: 'GET',
-      headers,
+      cache: 'no-store',
       signal: AbortSignal.timeout(3000)
     });
     if (!resp.ok) return null;

@@ -4,6 +4,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   const openHnBtn = document.getElementById('openHnBtn');
   const retryBtn = document.getElementById('retryBtn');
   const statusEl = document.getElementById('status');
+  const envBadge = document.getElementById('envBadge');
+
+  async function refreshEnvBadge() {
+    const cfg = await getReaderConfig();
+    renderEnvironmentBadge(envBadge, cfg, undefined);
+    if (cfg.mode !== 'cloud') return;
+    const env = await new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action: 'probeConnection' }, (resp) => {
+        resolve(resp && resp.ok && resp.data && resp.data.connected
+          ? ((resp.data.info || {}).env)
+          : undefined);
+      });
+    });
+    renderEnvironmentBadge(envBadge, cfg, env);
+  }
 
   async function ensureToken() {
     return new Promise((resolve) => {
@@ -67,5 +82,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  refreshEnvBadge();
   checkStatus();
 });

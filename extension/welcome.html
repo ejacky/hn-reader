@@ -87,10 +87,17 @@
     .success {
       color: #008000;
     }
+    .welcome-env {
+      margin-bottom: 10px;
+    }
+    .welcome-env .env-badge {
+      margin-left: 0;
+    }
   </style>
 </head>
 <body>
   <div class="welcome-card">
+    <div class="welcome-env"><span id="envBadge" class="env-badge" hidden></span></div>
     <h1 data-i18n="welcomeTitle">Welcome to HN Reader</h1>
     <p class="subtitle" data-i18n="welcomeSubtitle">
       HN Reader is your AI reading assistant, helping you quickly decide which Hacker News stories are worth reading.
@@ -114,6 +121,7 @@
 
   <script src="i18n.js"></script>
   <script src="config.js"></script>
+  <script src="env-badge.js"></script>
   <script src="welcome.js"></script>
 </body>
 </html>

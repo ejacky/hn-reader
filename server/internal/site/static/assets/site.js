@@ -88,6 +88,9 @@
     'q6': '可以自己部署吗？',
     'a6': '可以。本地模式后端是 Go + SQLite，从仓库里编译出来，扩展连 http://localhost:8080 即可。',
 
+    'env.bannerTitle': '测试环境',
+    'env.bannerBody': '数据、账户和额度与正式环境独立，可随时清空。',
+
     'foot.privacy': '隐私',
     'foot.support': '反馈',
     'foot.note': '独立项目，与 Y Combinator、Hacker News 无关。'

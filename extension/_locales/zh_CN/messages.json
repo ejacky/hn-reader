@@ -9,6 +9,28 @@
   "connChecking": {
     "message": "检测中..."
   },
+  "envProduction": {
+    "message": "正式环境"
+  },
+  "envStaging": {
+    "message": "测试环境"
+  },
+  "envCustom": {
+    "message": "自定义云端"
+  },
+  "envUnknown": {
+    "message": "未知环境"
+  },
+  "envMismatch": {
+    "message": "环境标识不一致"
+  },
+  "envMismatchHint": {
+    "message": "地址指向 $address$，但服务端报告 $server$。",
+    "placeholders": {
+      "address": { "content": "$1" },
+      "server": { "content": "$2" }
+    }
+  },
   "preloadTitle": {
     "message": "自动加载摘要"
   },

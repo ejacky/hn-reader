@@ -73,12 +73,23 @@ func New() *Sites {
 	return s
 }
 
+// stagingBanner is injected into the landing page only when the server itself
+// runs with environment=staging. The client-side CSP forbids fetch(), so the
+// environment decision is made here. The text uses the landing page's existing
+// data-i18n / ZH swap.
+const stagingBanner = `<div class="env-banner" role="status"><strong data-i18n="env.bannerTitle">Staging environment</strong> <span data-i18n="env.bannerBody">Test data, accounts and quota are separate from production and may be reset at any time.</span></div>`
+
 // Register mounts the landing page on r. Only the three paths the page needs are
-// registered, so the API keeps its own 404 behaviour.
-func Register(r *gin.Engine) {
+// registered, so the API keeps its own 404 behaviour. env is the normalized
+// deployment environment reported by the server (production/staging/...).
+func Register(r *gin.Engine, env string) {
 	s := New()
 
-	index := s.serve(indexKey, "no-cache")
+	body := s.files[indexKey]
+	if env == "staging" {
+		body = bytes.Replace(body, []byte("<body>"), []byte("<body>\n"+stagingBanner), 1)
+	}
+	index := s.serveBody(indexKey, "no-cache", body)
 	r.GET("/", index)
 	r.HEAD("/", index)
 
@@ -97,7 +108,10 @@ func Register(r *gin.Engine) {
 }
 
 func (s *Sites) serve(name, cacheControl string) gin.HandlerFunc {
-	body := s.files[name]
+	return s.serveBody(name, cacheControl, s.files[name])
+}
+
+func (s *Sites) serveBody(name, cacheControl string, body []byte) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		setHeaders(c, cacheControl)
 		http.ServeContent(c.Writer, c.Request, name, s.modTime, bytes.NewReader(body))

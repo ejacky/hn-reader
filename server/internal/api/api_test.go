@@ -126,4 +126,85 @@ func TestHealthReportsVersionAndCommit(t *testing.T) {
 	if got["version"] != "1.3.4" || got["commit"] != "d631202abcdef" {
 		t.Fatalf("unexpected health payload: %v", got)
 	}
+	if got["env"] != "local" {
+		t.Fatalf("local health env = %q, want local", got["env"])
+	}
+}
+
+func TestHealthReportsEnvironment(t *testing.T) {
+	cases := []struct {
+		name  string
+		cloud bool
+		env   string
+		want  string
+	}{
+		{"local ignores raw env", false, "staging", "local"},
+		{"cloud direct config defaults to production", true, "", "production"},
+		{"cloud production", true, "production", "production"},
+		{"cloud staging", true, "staging", "staging"},
+		{"cloud trims and lowercases", true, " STAGING ", "staging"},
+		{"cloud rejects local as unknown", true, "local", "unknown"},
+		{"cloud unknown value", true, "qa", "unknown"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			repo, err := storage.NewSqlite(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := &config.Config{LLMAPIKey: "test", Environment: tc.env}
+			var s *Server
+			if tc.cloud {
+				s = NewCloud(cfg, repo, "1.3.5", "abc")
+			} else {
+				s = NewLocal(cfg, repo, "1.3.5", "abc")
+			}
+			r := gin.New()
+			s.RegisterRoutes(r)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+			var got map[string]string
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got["env"] != tc.want {
+				t.Fatalf("env = %q, want %q; body=%s", got["env"], tc.want, w.Body.String())
+			}
+			if got["status"] != "ok" || got["version"] != "1.3.5" || got["commit"] != "abc" || got["db"] != "ok" {
+				t.Fatalf("existing health fields changed: %v", got)
+			}
+			s.Close(context.Background())
+			repo.Close()
+		})
+	}
+}
+
+func TestUnavailableHealthStillReportsEnvironment(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo, err := storage.NewSqlite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewCloud(&config.Config{LLMAPIKey: "test", Environment: "staging"}, repo, "1.3.5", "abc")
+	defer s.Close(context.Background())
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	r := gin.New()
+	s.RegisterRoutes(r)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("health status = %d, want 503; body=%s", w.Code, w.Body.String())
+	}
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["env"] != "staging" || got["status"] != "unavailable" || got["db"] != "error" {
+		t.Fatalf("unavailable health payload = %v", got)
+	}
 }

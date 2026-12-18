@@ -64,7 +64,7 @@ func main() {
 	server.RegisterRoutes(r)
 	// The landing page lives in the same binary: the edge proxies the whole
 	// hostname here, so nothing else has to be deployed or reloaded for it.
-	site.Register(r)
+	site.Register(r, server.Environment())
 
 	port := cfg.Port
 	if port == "" {

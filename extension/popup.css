@@ -48,6 +48,7 @@ body {
 .connection-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 6px 8px;
   margin-bottom: 12px;
@@ -60,6 +61,50 @@ body {
 #connIndicator {
   font-size: 10px;
   color: #999;
+}
+
+.env-badge {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid #d0d0d0;
+  border-radius: 999px;
+  background: #f5f5f5;
+  color: #555;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.env-badge[hidden] {
+  display: none;
+}
+
+.env-badge--production {
+  border-color: #b7dcc0;
+  background: #eef8f0;
+  color: #1f6b32;
+}
+
+.env-badge--staging {
+  border-color: #ffb066;
+  background: #fff1e3;
+  color: #8a3b00;
+  font-weight: 700;
+}
+
+.env-badge--custom,
+.env-badge--unknown {
+  border-color: #c8c8c8;
+  background: #f1f1f1;
+  color: #555;
+}
+
+.env-badge--mismatch {
+  border-color: #c62828;
+  background: #c62828;
+  color: #fff;
+  font-weight: 700;
 }
 
 .section {

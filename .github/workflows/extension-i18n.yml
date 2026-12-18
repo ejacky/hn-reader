@@ -7,12 +7,14 @@ on:
       - 'extension/**'
       - 'scripts/check-i18n.mjs'
       - 'scripts/check-popup.mjs'
+      - 'scripts/check-cloud-env.mjs'
       - '.github/workflows/extension-i18n.yml'
   pull_request:
     paths:
       - 'extension/**'
       - 'scripts/check-i18n.mjs'
       - 'scripts/check-popup.mjs'
+      - 'scripts/check-cloud-env.mjs'
       - '.github/workflows/extension-i18n.yml'
 
 jobs:
@@ -27,6 +29,9 @@ jobs:
 
       - name: Check locale catalogs
         run: node scripts/check-i18n.mjs
+
+      - name: Check cloud environment classification and badge rendering
+        run: node scripts/check-cloud-env.mjs
 
       - name: Check popup version row in headless Chrome
         run: node scripts/check-popup.mjs

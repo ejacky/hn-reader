@@ -21,15 +21,16 @@ import (
 
 // Server holds shared dependencies and works for both local and cloud modes.
 type Server struct {
-	config     *config.Config
-	repo       storage.Repository
-	summarizer *summarizer.Summarizer
-	fetcher    *fetcher.Fetcher
-	preloader  *preloader.Preloader
-	version    string
-	commit     string
-	cloud      bool
-	limiters   *limiters
+	config      *config.Config
+	repo        storage.Repository
+	summarizer  *summarizer.Summarizer
+	fetcher     *fetcher.Fetcher
+	preloader   *preloader.Preloader
+	version     string
+	commit      string
+	environment string
+	cloud       bool
+	limiters    *limiters
 }
 
 // NewLocal creates a Server for the local desktop deployment (SQLite, no auth).
@@ -43,6 +44,15 @@ func NewCloud(cfg *config.Config, repo storage.Repository, version, commit strin
 }
 
 func newServer(cfg *config.Config, repo storage.Repository, version, commit string, cloud bool) *Server {
+	environment := config.EnvLocal
+	if cloud {
+		environment = config.NormalizeEnvironment(cfg.Environment)
+		if strings.TrimSpace(cfg.Environment) == "" {
+			// Old production compose files do not set APP_ENV. Cloud's default
+			// stays production; staging explicitly sets APP_ENV=staging.
+			environment = config.EnvProduction
+		}
+	}
 	sm := summarizer.New(&summarizer.Config{
 		BaseURL:         cfg.LLMBaseURL,
 		APIKey:          cfg.LLMAPIKey,
@@ -55,14 +65,15 @@ func newServer(cfg *config.Config, repo storage.Repository, version, commit stri
 	})
 	f := fetcher.New(cfg.HNBaseURL)
 	s := &Server{
-		config:     cfg,
-		repo:       repo,
-		summarizer: sm,
-		fetcher:    f,
-		version:    version,
-		commit:     commit,
-		cloud:      cloud,
-		limiters:   newLimiters(cfg),
+		config:      cfg,
+		repo:        repo,
+		summarizer:  sm,
+		fetcher:     f,
+		version:     version,
+		commit:      commit,
+		environment: environment,
+		cloud:       cloud,
+		limiters:    newLimiters(cfg),
 	}
 	s.preloader = preloader.New(repo, f, sm, 3, preloader.Options{
 		Workers:           3,
@@ -70,6 +81,12 @@ func newServer(cfg *config.Config, repo storage.Repository, version, commit stri
 		MaxPendingPerUser: cfg.PreloadMaxPending,
 	})
 	return s
+}
+
+// Environment returns the normalized deployment environment this process
+// advertises. Cloud builds use runtime config (APP_ENV); local is always local.
+func (s *Server) Environment() string {
+	return s.environment
 }
 
 // Close stops background preload work.
@@ -173,6 +190,7 @@ func (s *Server) handleHealth(c *gin.Context) {
 			"status":  "unavailable",
 			"version": s.version,
 			"commit":  s.commit,
+			"env":     s.environment,
 			"db":      "error",
 		})
 		return
@@ -181,6 +199,7 @@ func (s *Server) handleHealth(c *gin.Context) {
 		"status":  "ok",
 		"version": s.version,
 		"commit":  s.commit,
+		"env":     s.environment,
 		"db":      "ok",
 	})
 }

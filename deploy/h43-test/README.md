@@ -97,13 +97,21 @@ Pipeline: `go test` (both build tags) → cross-compile for linux/amd64 with
 `-X main.version=<last tag>+<sha7> -X main.Commit=<full sha>` (a clean `vX.Y.Z`
 tag push builds version `X.Y.Z`) → upload binary
 and deploy files → run `deploy.sh` on the host (health gate compares
-`/health.commit`, not the version string). Anything red stops before the host is
+`/health.commit`, the exact expected `version`, and `env=staging`). Anything red
+stops before the host is
 touched; a failed health gate rolls the image back.
 
 Version rule (tag is the single source of truth): a build on a clean `vX.Y.Z`
 tag injects `version=X.Y.Z`; a `main` / branch build injects
 `version=<last tag>+<sha7>` (no `dev`); every build also injects the full 40-hex
-`commit`. `/health` returns `{status, db, version, commit}`. Cloud version is
+`commit`. `/health` returns `{status, db, version, commit, env}`. `env` is a
+runtime value: staging compose sets `APP_ENV: staging` and `/health` (and the
+staging landing page) reports it; production has no `APP_ENV` and defaults to
+`production`. It is deliberately not compiled in with ldflags because
+`promote.sh` copies the staging-built binary to production. Version and commit
+can be identical across environments after a release, so the extension anchors
+the official environment to the configured HTTPS origin and uses `/health.env`
+to confirm it or flag a mismatch. Cloud version is
 therefore no longer a hand-edited constant: `cloud-server.yml` derives it,
 stamps it into both the binary and the Docker build args, and the
 `release-artifacts` workflow builds the tagged cloud image (`:X.Y.Z` and
@@ -132,7 +140,9 @@ dir (`/root/hn-reader-test/.incoming/run-<run_id>-<attempt>/` or
 on `/root/hn-reader-test/.deploy.lock` for the whole install → build → compose
 up → health gate → rollback sequence. Inside the lock it skips idempotently
 only when `/health` is `status=ok` with the same commit prefix and the exact
-expected version, and skips a stale `main` build whose
+expected version; staging deployments also require `env=staging`, both for the
+idempotent skip and for the health gate (a same-version container without env is
+rebuilt, not skipped). It also skips a stale `main` build whose
 `git rev-list --count` generation is not newer than the last deployed one; a
 **tag build is never skipped for being older** and must produce exact
 `version=X.Y.Z` (needed by `promote-production`). `--force` (manual
@@ -279,7 +289,7 @@ cd / && rm -rf /root/hn-reader-test
 |---|---|
 | `https://...` handshake fails (`000`) | certificate not issued yet, or DNS points elsewhere: `docker logs edge-caddy | grep -i acme` |
 | 403 with "not allowlisted" | your current egress IP is not in the fragment |
-| The site works but `/health` says a version you did not deploy | you are looking at production's `X-Env` — staging always sends `X-Env: staging` and a `-staging-` version suffix |
+| The site works but `/health` reports `env=production` on the test domain | the staging compose is missing `APP_ENV: staging` (or an old image is still running); staging deployments now fail the health gate until it reports `env=staging` |
 | `docker compose` complains about `IMAGE_TAG` | it is exported by `deploy.sh`, not stored in `.env` |
 | Push to `dev` deployed nothing | the workflow file is not on that ref (see the trigger rules above) |
 | Preloads fail with `daily LLM budget exceeded` | the 500-call cap: `IMAGE_TAG=$(cat .last-good-image) docker compose up -d --force-recreate web` resets the in-process counter, or wait for the UTC day to roll over |
