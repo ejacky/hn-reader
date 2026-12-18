@@ -102,6 +102,7 @@ jobs:
           echo "sha7=${sha}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+          echo "generation=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
           echo "sha256=${sum}" >> "$GITHUB_OUTPUT"
           echo "built version=${version} commit=${commit}"
           ls -l "${RUNNER_TEMP}/hn-reader-cloud"
@@ -175,16 +176,20 @@ jobs:
           set -euo pipefail
           H="${{ vars.H43_HOST }}"
           ssh $SSH_OPTS "$H" "install -d -m 755 '$STAGING_DIR'"
+          RUN_DIR="$STAGING_DIR/.incoming/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          ssh $SSH_OPTS "$H" "rm -rf '$RUN_DIR' && mkdir -p '$RUN_DIR'"
           # -C: the binary is ~26 MB and the runner sits outside China; compressed
           # ssh turns that into ~8 MB and roughly a third of the wall time.
-          scp -C $SSH_OPTS "${RUNNER_TEMP}/hn-reader-cloud" "$H:$STAGING_DIR/hn-reader-cloud.new"
+          # Upload into a per-attempt incoming dir: concurrent attempts must never
+          # overwrite each other's files. deploy.sh takes the host lock and only
+          # then installs from this dir.
+          scp -C $SSH_OPTS "${RUNNER_TEMP}/hn-reader-cloud" "$H:$RUN_DIR/hn-reader-cloud"
           scp -C $SSH_OPTS deploy/h43-test/docker-compose.yml \
                          deploy/h43-test/Caddyfile.site \
                          deploy/h43-test/deploy.sh \
-                         deploy/h43-test/.dockerignore \
                          deploy/h43/Dockerfile \
-                         "$H:$STAGING_DIR/"
-          ssh $SSH_OPTS "$H" "chmod +x '$STAGING_DIR/deploy.sh'"
+                         "$H:$RUN_DIR/"
+          ssh $SSH_OPTS "$H" "chmod +x '$RUN_DIR/deploy.sh'"
 
       # Everything that can go wrong from here (bad fragment, container that will
       # not start, version mismatch) is handled on the host by deploy.sh, which
@@ -192,8 +197,11 @@ jobs:
       - name: Deploy
         run: |
           set -euo pipefail
-          ssh $SSH_OPTS "${{ vars.H43_HOST }}" \
-            "cd '$STAGING_DIR' && ./deploy.sh --sha '${{ steps.build.outputs.sha7 }}' --sha256 '${{ steps.build.outputs.sha256 }}'"
+          H="${{ vars.H43_HOST }}"
+          RUN_DIR="$STAGING_DIR/.incoming/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then REF_KIND=tag; else REF_KIND=main; fi
+          ssh $SSH_OPTS "$H" \
+            "cd '$STAGING_DIR' && bash '$RUN_DIR/deploy.sh' --incoming-dir '$RUN_DIR' --sha '${{ steps.build.outputs.sha7 }}' --sha256 '${{ steps.build.outputs.sha256 }}' --version '${{ steps.build.outputs.version }}' --ref-kind '$REF_KIND' --generation '${{ steps.build.outputs.generation }}'"
 
       - name: Verify the deployed version
         run: |
@@ -205,6 +213,17 @@ jobs:
             echo "::error::/health does not report the deployed commit: $health"
             exit 1
           fi
+          if ! printf '%s' "$health" | grep -Fq "\"version\":\"${{ steps.build.outputs.version }}\""; then
+            echo "::error::/health does not report the expected version: $health"
+            exit 1
+          fi
+
+      - name: Clean up incoming directory
+        if: success()
+        run: |
+          set -euo pipefail
+          H="${{ vars.H43_HOST }}"
+          ssh $SSH_OPTS "$H" "rm -rf '$STAGING_DIR/.incoming/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}'"
 
       - name: Smoke test (optional)
         if: github.event_name == 'workflow_dispatch' && inputs.smoke == true

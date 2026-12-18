@@ -1,13 +1,21 @@
 #!/bin/sh
 # pre-push hook: when main or a v* tag is pushed to ejacky/hn-reader, GitHub
-# Actions starts the staging deploy (deploy-staging.yml: tests -> build -> scp
-# to h43, upload capped at 5 minutes). Start a detached watcher that waits for
-# that workflow run; if it fails or times out, the watcher builds the same
-# commit on this workstation and deploys it to h43 with scp (fast link) instead.
+# Actions starts the staging deploy (deploy-staging.yml: tests -> build ->
+# scp to h43, upload capped at 5 minutes, fail-fast speed probe). Start a
+# detached watcher that waits for THAT push's workflow run; if it fails or
+# times out, the watcher builds the same commit on this workstation and deploys
+# it to h43 with scp (fast link) instead.
+#
+# Only pushes that can actually trigger deploy-staging start a watcher:
+#   - v* tags: always (workflow tags: ['v*'], paths filters do not apply);
+#   - main: only when the net diff touches one of the workflow's paths:
+#       server/**, deploy/h43-test/**, deploy/h43/Dockerfile,
+#       .github/workflows/deploy-staging.yml
+#     (keep this list in sync with deploy-staging.yml; a static contract test
+#     checks both). Unknown diff state fails open (starts the watcher).
 #
 # Enable once per clone:  git config core.hooksPath .githooks
-#
-# The watcher is scripts/staging-fallback.ps1 and logs to .gotmp/staging-fallback.log.
+# Watcher log: .gotmp/staging-fallback.log
 remote="$1"
 url="$2"
 
@@ -19,19 +27,67 @@ esac
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 [ -f "$root/scripts/staging-fallback.ps1" ] || exit 0
 
+is_deploy_path() {
+	case "$1" in
+		server/*|deploy/h43-test/*|deploy/h43/Dockerfile|.github/workflows/deploy-staging.yml) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
 while read -r local_ref local_sha remote_ref remote_sha; do
+	[ -n "$remote_ref" ] || continue
+	# Deletion: local_sha is all zeros / local_ref is (delete).
+	case "$local_sha" in
+		''|*[!0]*) ;;
+		*) continue ;;
+	esac
+	[ "$local_ref" = "(delete)" ] && continue
+
 	case "$remote_ref" in
 		refs/heads/main)
 			commit_sha="$local_sha"
+			ref_name="main"
+			ref_kind="main"
 			;;
-		refs/tags/v[0-9]*)
-			# annotated tag: local_sha is the tag object, the watcher needs the commit
-			commit_sha="$(git rev-parse "${local_ref}^{commit}" 2>/dev/null)" || continue
+		refs/tags/v*)
+			# annotated tag: local_sha is the tag object; the watcher needs the commit
+			commit_sha="$(git -C "$root" rev-parse "${local_ref}^{commit}" 2>/dev/null)" || continue
+			ref_name="${remote_ref#refs/tags/}"
+			ref_kind="tag"
 			;;
 		*) continue ;;
 	esac
+
+	if [ "$ref_kind" = "main" ]; then
+		relevant=0
+		has_old=0
+		case "$remote_sha" in
+			'' ) has_old=0 ;;
+			*[!0]* ) has_old=1 ;;
+			*) has_old=0 ;;
+		esac
+		if [ "$has_old" = 0 ]; then
+			relevant=1
+		else
+			# Plumbing + no rename detection, so user config (diff.renames,
+			# diff.relative, external diff) cannot change the answer.
+			if files="$(git -C "$root" diff-tree -r --no-renames --name-only --no-commit-id "$remote_sha" "$local_sha" 2>/dev/null)"; then
+				while IFS= read -r f; do
+					[ -n "$f" ] || continue
+					if is_deploy_path "$f"; then relevant=1; break; fi
+				done <<EOF
+$files
+EOF
+			else
+				# force push / old object missing / any error: fail open
+				relevant=1
+			fi
+		fi
+		[ "$relevant" = 1 ] || continue
+	fi
+
 	if command -v pwsh >/dev/null 2>&1; then
-		( pwsh -NoProfile -File "$root/scripts/staging-fallback.ps1" -Commit "$commit_sha" </dev/null >/dev/null 2>&1 & )
+		( pwsh -NoProfile -File "$root/scripts/staging-fallback.ps1" -Commit "$commit_sha" -RefName "$ref_name" -RefKind "$ref_kind" </dev/null >/dev/null 2>&1 & )
 	fi
 done
 exit 0

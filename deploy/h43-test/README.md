@@ -113,14 +113,32 @@ before the host is touched; a failed health gate rolls the image back.
 The GitHub runner → h43 link is slow (measured 3.9 MB in 5 minutes), so the
 upload step is capped at **5 minutes**; before the full upload a 256 KiB speed
 probe is sent and the run fails in ~20–30 s when the projected upload time
-exceeds the cap (no need to wait 5 minutes). That is expected:
-the workstation's local git `pre-push` hook (`.githooks/pre-push`) starts
-`scripts/staging-fallback.ps1` in the background after `git push origin main`.
-The watcher follows the `Deploy staging (h43)` run for that commit; when the run
-fails/times out it builds the same commit in a temporary `git worktree`, scp's
-the binary and deploy files to h43 (the workstation → h43 link finishes in
-seconds) and runs the same `deploy.sh --sha --sha256` on the host. h43 needs
-nothing beyond SSH and Docker — no git, no bare repository, no registry.
+exceeds the cap (no need to wait 5 minutes). That is expected: the
+workstation's local git `pre-push` hook (`.githooks/pre-push`) starts
+`scripts/staging-fallback.ps1` in the background only for pushes that can
+trigger deploy-staging — `v*` tags always; `main` only when the net diff touches
+`server/**`, `deploy/h43-test/**`, `deploy/h43/Dockerfile` or the workflow file.
+It passes the pushed ref as `-RefName`/`-RefKind`; the watcher only accepts a
+run with `event=push`, same `headSha` and `headBranch == RefName` (so a main
+watcher cannot claim a tag run). After cancelling a run it waits for it to be
+`completed`; before falling back it waits until no other deploy-staging run is
+queued/in_progress (the concurrency group is global).
+
+Both Actions and the local watcher upload their files into a unique incoming
+dir (`/root/hn-reader-test/.incoming/run-<run_id>-<attempt>/` or
+`.incoming/local-<timestamp>-<pid>/`) and run that dir's `deploy.sh
+--incoming-dir ... --sha --sha256 --version --ref-kind main|tag --generation`.
+`deploy.sh` is the single host authority: it takes an exclusive `/usr/bin/flock`
+on `/root/hn-reader-test/.deploy.lock` for the whole install → build → compose
+up → health gate → rollback sequence. Inside the lock it skips idempotently
+only when `/health` is `status=ok` with the same commit prefix and the exact
+expected version, and skips a stale `main` build whose
+`git rev-list --count` generation is not newer than the last deployed one; a
+**tag build is never skipped for being older** and must produce exact
+`version=X.Y.Z` (needed by `promote-production`). `--force` (manual
+`-ForceLocal`) bypasses the skip checks but still waits for the lock. h43 needs
+nothing beyond SSH, Docker and its existing `flock` — no git, no bare
+repository, no registry.
 
 Enable the fallback hook once per clone:
 
@@ -129,7 +147,10 @@ git config core.hooksPath .githooks
 ```
 
 Fallback log: `.gotmp/staging-fallback.log`. Manual local deploy of a commit:
-`pwsh -File scripts/staging-fallback.ps1 -Commit <full sha> -ForceLocal`.
+`pwsh -File scripts/staging-fallback.ps1 -Commit <full sha> -ForceLocal`
+(add `-RefKind tag -RefName vX.Y.Z` when forcing a tag build). A local file
+lock `.gotmp/staging-fallback.lock` serializes local fallback builds; waiting
+for it is bounded and fails non-zero on timeout (never silently skips).
 
 Concurrency is serialised (`cancel-in-progress: false`), so two quick pushes
 deploy one after the other instead of fighting.
@@ -149,24 +170,17 @@ sshd still allows password authentication.
 ### Manual
 
 ```bash
-# build (on the workstation)
-cd server
-COMMIT=$(git rev-parse HEAD); SHA7=${COMMIT:0:7}; BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*' | sed 's/^v//')
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags cloud -trimpath \
-  -ldflags "-s -w -X main.version=${BASE}+${SHA7} -X main.Commit=${COMMIT}" \
-  -o ../deploy/h43-test/hn-reader-cloud ./cmd/hn-reader-cloud
-
-scp deploy/h43-test/hn-reader-cloud h43:/root/hn-reader-test/hn-reader-cloud.new
-ssh h43 'cd /root/hn-reader-test && ./deploy.sh --sha '"$(git rev-parse --short HEAD)" \
-        "' --sha256 '"$(sha256sum deploy/h43-test/hn-reader-cloud | cut -d' ' -f1)"'"
+# from the workstation: build in a temporary worktree, upload to a unique
+# incoming dir, run the host-locked deploy.sh (same code path as the watcher)
+pwsh -File scripts/staging-fallback.ps1 -Commit "$(git rev-parse HEAD)" -ForceLocal
 ```
 
-`deploy.sh` refuses to run outside `/root/hn-reader-test`, verifies the uploaded
-binary's checksum, installs the site fragment only when it changed (validate
-before reload), swaps the binary, builds the image, recreates **only** `web`, and
-then polls `http://127.0.0.1:8083/health` for the new version. On failure it
-recreates the previously recorded image and says plainly whether that restored
-service.
+`deploy.sh` refuses to run outside `/root/hn-reader-test`, takes the host
+`flock`, verifies the incoming binary's checksum, installs the site fragment
+only when it changed (validate before reload), swaps the binary, builds the
+image, recreates **only** `web`, and polls `http://127.0.0.1:8083/health` for
+both the expected version and commit prefix. On failure it recreates the
+previously recorded image and says plainly whether that restored service.
 
 ## The IP allowlist
 
