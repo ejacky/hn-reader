@@ -108,9 +108,6 @@ function mockScript(testCase) {
             }
           };
           break;
-        case 'getRecommendations':
-          response = { ok: true, data: { recommendations: [] } };
-          break;
         case 'apiRequest':
           response = { ok: true, data: { plan: 'free', quota_used: 0, quota_limit: 50, quota_reset_at: null } };
           break;
@@ -189,6 +186,8 @@ setTimeout(() => {
     envClass: document.getElementById('envBadge')?.className || '',
     connText: document.getElementById('connText')?.textContent || '',
     statsPresent: ['cloudStatsToggle', 'cloudStatsSection', 'localStatsToggle', 'localStatsSection']
+      .some((id) => document.getElementById(id)),
+    recPresent: ['cloudRecSection', 'cloudRecContent', 'localRecSection', 'localRecContent']
       .some((id) => document.getElementById(id))
   };
   document.body.setAttribute('data-test-result', JSON.stringify(payload));
@@ -293,7 +292,8 @@ for (const testCase of cases) {
   const envTitleOk = !testCase.expectEnvTitle || result.envTitle === testCase.expectEnvTitle;
   const connOk = !testCase.expectConnText || result.connText === testCase.expectConnText;
   const statsOk = result.statsPresent === false;
-  const ok = rowOk && textOk && linkOk && envOk && envTitleOk && connOk && statsOk;
+  const recOk = result.recPresent === false;
+  const ok = rowOk && textOk && linkOk && envOk && envTitleOk && connOk && statsOk && recOk;
   if (!ok) {
     failed++;
     console.error(`FAIL ${testCase.name}: ${JSON.stringify(result)}; expected env=${JSON.stringify({ hidden: testCase.expectEnvHidden, text: testCase.expectEnvText, title: testCase.expectEnvTitle, className: testCase.expectEnvClass, connText: testCase.expectConnText })}`);

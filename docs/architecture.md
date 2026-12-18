@@ -30,7 +30,7 @@ HN Reader 由三部分组成：**Chrome 扩展**、**Go 后端**、**一个 LLM*
 | `extension/background.js` | 唯一的网络出口：路由 action → API、自动建号、401 重试 | 加接口、排查"请求没发出去" |
 | `extension/content-list.js` | 列表页：`[summary]` 按钮、高亮、预加载、引导浮层 | 改列表页交互 |
 | `extension/content-item.js` | 详情页：评论摘要、fave 信号采集 | 改详情页交互 |
-| `extension/popup.js` / `popup.html` | 设置、配额、推荐、导出/删除 | 改设置或账户功能 |
+| `extension/popup.js` / `popup.html` | 设置、配额、导出/删除 | 改设置或账户功能 |
 | `extension/config.js` / `i18n.js` | 模式与地址解析、i18n 加载 | 改存储键、语言 |
 | `server/cmd/hn-reader/` | 本地入口：SQLite、后台运行（旧 Windows 服务入口仅留给迁移） | 本地发行 |
 | `server/cmd/hn-reader-cloud/` | 云入口：Postgres、CORS、body 限制 | 云部署 |
@@ -119,7 +119,6 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 | `summarizeComment` | `POST /api/summarize/comment` |
 | `sendSignal` | `POST /api/signal` |
 | `batchMatch` | `POST /api/match/batch` |
-| `getRecommendations` | `GET /api/recommendations` |
 | `preloadArticles` / `preloadStatus` | `POST /api/summarize/article/preload`、`GET .../preload-status` |
 | `getConfig` / `setConfig` | 本地 `chrome.storage` |
 | `ensureCloudToken` | `POST /auth/anonymous` |
@@ -156,7 +155,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 | GET | `/api/signal/stats` | — | 旧版扩展兼容的只读计数（新扩展已移除 Stats 面板，不再调用；保留给商店旧版本） |
 | GET | `/api/preference/profile` | — | 画像（topics） |
 | POST | `/api/match/batch` | — | 标题匹配，单次 ≤100 |
-| GET | `/api/recommendations` | — | HN Top stories 过滤后推荐 |
+| GET | `/api/recommendations` | — | 旧版扩展兼容的 Top stories 关键词过滤推荐（新扩展已移除 popup Recommendations，不再调用） |
 | GET | `/api/account/export` | 5/分 | 导出 JSON（仅云） |
 | DELETE | `/api/account` | 5/分 | 删号，级联删数据（仅云） |
 | GET | `/`、`/assets/*`、`/favicon.ico` | — | 内嵌落地页 |
@@ -178,7 +177,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 ### 4.5 抓取器（`internal/fetcher`）
 
-- **HN 元数据**：`FetchStory(hnID)` 拿权威 `title`/`url`，进程内缓存 5 分钟；`FetchHNTopStories` 用于推荐。
+- **HN 元数据**：`FetchStory(hnID)` 拿权威 `title`/`url`，进程内缓存 5 分钟；`FetchHNTopStories` 只供旧版扩展兼容的推荐端点使用（新 popup 不再调用）。
 - **正文抽取**：优先 `article, main, .post, .entry, [role=main]`，取不到再退 `p, h1-h4, li`；限制 2 MiB、只收 `text/html|text/plain`，结果截 12 KB。
 - **纯文本归档**：两档都没抽到东西（或只抽到标题 + 导航）时，若某个 `<pre>` 块超过 200 字符且比已抽到的文本更长，就把它当作正文——Mailman/pipermail、LKML 一类邮件列表归档把邮件正文放在 `<pre>` 里。
 - **SSRF 防护（两层）**：

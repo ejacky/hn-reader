@@ -139,9 +139,6 @@
     "message": "打开 Hacker News"
   },
 
-  "recTitle": {
-    "message": "推荐"
-  },
 
   "serverUrlLabel": {
     "message": "Server URL"
@@ -246,7 +243,7 @@
     "message": "重试"
   },
   "welcomePrivacy": {
-    "message": "☁️ 云服务会存储你的阅读信号和摘要记录，用于个性化推荐。原始网页全文不会被长期存储，数据不出售、不用于模型训练。你可以随时在扩展弹窗中导出或删除云端数据。 详见 <a href=\"https://github.com/ejacky/hn-reader/blob/main/docs/PRIVACY.md\" target=\"_blank\" rel=\"noopener\">隐私政策</a>。"
+    "message": "☁️ 云服务会存储你的阅读信号和摘要记录，用于个性化高亮。原始网页全文不会被长期存储，数据不出售、不用于模型训练。你可以随时在扩展弹窗中导出或删除云端数据。 详见 <a href=\"https://github.com/ejacky/hn-reader/blob/main/docs/PRIVACY.md\" target=\"_blank\" rel=\"noopener\">隐私政策</a>。"
   },
 
   "goToHackerNews": {
@@ -359,7 +356,7 @@
     "message": "橙色边框 = 可能感兴趣的文章"
   },
   "onboardingItem3": {
-    "message": "点击扩展图标查看推荐"
+    "message": "点击扩展图标查看账户与额度"
   },
   "onboardingDismiss": {
     "message": "知道了，不再显示"

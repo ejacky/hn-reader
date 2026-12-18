@@ -145,7 +145,7 @@ HN Reader 是你的 AI 阅读助手，帮你快速判断 HN 上哪些文章值�
 
 | 位置 | 当前 | 优化后 |
 |---|---|---|
-| Recommendations | 隐藏 | "我们还在了解你的偏好，多点击几篇感兴趣的文章" |
+| Recommendations | 已移除 | popup 不再展示推荐列表（高亮保留；`/api/recommendations` 仅为旧版扩展兼容保留） |
 | Stats | 已移除 | 不再展示内部信号计数（新扩展不调用 `/api/signal/stats`；服务端端点仅为旧版兼容保留） |
 
 ---

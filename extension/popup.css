@@ -177,28 +177,6 @@ h2 {
   color: #ff6600;
 }
 
-#recContent ul {
-  margin: 0;
-  padding-left: 16px;
-}
-
-#recContent li {
-  margin-bottom: 4px;
-}
-
-#recContent a {
-  color: #000;
-  text-decoration: none;
-}
-
-#recContent a:hover {
-  text-decoration: underline;
-}
-
-#recContent small {
-  color: #666;
-}
-
 /* Guide card for disconnected state */
 .guide-card {
   background: #fff;

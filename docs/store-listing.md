@@ -27,7 +27,7 @@
 
 | 语言区域 | 软件包中的摘要 | 字符数 |
 |---|---|---|
-| 默认（English） | AI-powered Hacker News reading assistant with personalized recommendations. Now with cloud mode for instant setup. | 114 |
+| 默认（English） | AI-powered Hacker News reading assistant with personalized highlights. Now with cloud mode for instant setup. | 109 |
 | 中文（中国） | （与默认相同，尚未翻译） | 114 |
 
 上限 132 字符。
@@ -51,11 +51,11 @@ HN Reader is an AI reading assistant that adds one-click summaries and personali
 1. Install the extension.
 2. Open [news.ycombinator.com](https://news.ycombinator.com). Article and comment summaries appear as `[summary]` / `[summarize]` links.
 3. Click a link to get an AI summary; articles you are likely to enjoy are highlighted.
-4. Open the popup to see quota, recommendations, and data export/deletion controls.
+4. Open the popup to see quota and data export/deletion controls.
 
 **Privacy:**
 
-Cloud mode stores anonymous reading signals and generated summaries on the service to provide recommendations and quota enforcement. Article/comment text is sent to an LLM provider only to generate the requested summary. We do not sell data or use it for advertising. Local mode keeps reading data on your machine. See the privacy policy for details.
+Cloud mode stores anonymous reading signals and generated summaries on the service to provide personalized highlights and quota enforcement. Article/comment text is sent to an LLM provider only to generate the requested summary. We do not sell data or use it for advertising. Local mode keeps reading data on your machine. See the privacy policy for details.
 
 ### Detailed description (zh_CN)
 
@@ -76,11 +76,11 @@ HN Reader 是一款 AI 阅读助手，直接在 Hacker News 页面里提供一�
 1. 安装扩展。
 2. 打开 [news.ycombinator.com](https://news.ycombinator.com)。文章和评论旁会出现 `[summary]` / `[summarize]` 链接。
 3. 点击链接获取 AI 摘要；你更可能喜欢的文章会被高亮。
-4. 打开扩展弹窗，可以查看额度、推荐，以及数据导出与删除的入口。
+4. 打开扩展弹窗，可以查看额度，以及数据导出与删除的入口。
 
 **隐私：**
 
-云模式会在服务端保存匿名阅读信号与生成的摘要，用于提供推荐和执行额度限制。文章/评论文本仅在你请求摘要时发送给 LLM 提供商，用于生成该摘要。我们不会出售数据，也不会将数据用于广告。本地模式会把阅读数据保存在你自己的机器上。详见隐私政策。
+云模式会在服务端保存匿名阅读信号与生成的摘要，用于提供个性化高亮和执行额度限制。文章/评论文本仅在你请求摘要时发送给 LLM 提供商，用于生成该摘要。我们不会出售数据，也不会将数据用于广告。本地模式会把阅读数据保存在你自己的机器上。详见隐私政策。
 
 ---
 
@@ -88,7 +88,7 @@ HN Reader 是一款 AI 阅读助手，直接在 Hacker News 页面里提供一�
 
 HN Reader has one purpose: improve the Hacker News reading experience by generating AI summaries and personalized article highlights based on the user's reading signals.
 
-All features — article summaries, comment summaries, reading signals, recommendations, and quota display — serve that single purpose.
+All features — article summaries, comment summaries, reading signals, personalized highlights, and quota display — serve that single purpose.
 
 ---
 
@@ -103,7 +103,7 @@ Used to persist the anonymous cloud token, selected mode (cloud/local), summary 
 The extension declares two hosts, and both are used for the single purpose above:
 
 - `https://news.ycombinator.com/*` — the content scripts (`content-list.js`, `content-item.js`) inject the `[summary]` buttons and reading highlights into Hacker News pages. The extension does not run on any other website.
-- `https://hn-reader.whoareyou.ren/*` — the background service worker calls the HN Reader cloud API for anonymous account creation, summaries, reading signals, recommendations, quota, and account export/deletion. This is the only cloud endpoint the extension contacts.
+- `https://hn-reader.whoareyou.ren/*` — the background service worker calls the HN Reader cloud API for anonymous account creation, summaries, reading signals, quota, and account export/deletion. This is the only cloud endpoint the extension contacts.
 
 Local mode is an advanced option that connects to a server the user runs themselves. It does not request an additional host permission at install time; the cloud host above is only used by Cloud mode.
 
@@ -116,7 +116,7 @@ Select the categories that apply:
 | Category | Selected | Explanation |
 |---|---|---|
 | Website content | Yes | Article URLs/titles and comment text are sent to generate summaries; article pages may be fetched server-side. |
-| User activity | Yes | Reading signals (article/comment clicks, summary views, favorites) are stored to build recommendations. |
+| User activity | Yes | Reading signals (article/comment clicks, summary views, favorites) are stored to build your interest profile and personalized highlights. |
 | Authentication information | Yes | An anonymous random token identifies the account; no name, email, or password is collected. |
 | Personally identifiable information | No | No name, email, address, or phone number. |
 | Health, financial, or payment information | No | Not collected. |

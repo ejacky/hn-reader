@@ -1,8 +1,8 @@
 # HN Reader Privacy Policy
 
-**Last updated:** November 8, 2026
+**Last updated:** December 18, 2026
 
-HN Reader is a Chrome extension that adds AI summaries and reading recommendations to Hacker News. It can run in **Cloud mode** (default, no setup) or **Local mode** (you host the server and keep the data yourself).
+HN Reader is a Chrome extension that adds AI summaries and personalized highlights to Hacker News. It can run in **Cloud mode** (default, no setup) or **Local mode** (you host the server and keep the data yourself).
 
 This policy explains what the cloud service collects and why. If you use Local mode, your reading data stays in your own SQLite database; only the article/comment text you ask to summarize is sent to the LLM provider you configure.
 
@@ -14,7 +14,7 @@ When you install the extension in Cloud mode, the service creates an anonymous a
 
 ### Reading signals
 
-To build recommendations, the extension sends signals such as:
+To build your interest profile and personalized highlights, the extension sends signals such as:
 
 - the Hacker News item id of an article or comment you interact with;
 - the action type (for example article clicked, summary viewed, comment viewed, favorite);
@@ -35,7 +35,7 @@ The server keeps standard request logs (IP address, user agent, timestamp, path,
 
 ## Why we use it
 
-- generate the summaries and recommendations you request;
+- generate the summaries and personalized highlights you request;
 - enforce the free monthly quota and prevent abuse;
 - operate, secure, and debug the service;
 - understand aggregate usage so we can improve the product.

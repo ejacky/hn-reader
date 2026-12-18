@@ -139,9 +139,6 @@
     "message": "Open Hacker News"
   },
 
-  "recTitle": {
-    "message": "Recommendations"
-  },
 
   "serverUrlLabel": {
     "message": "Server URL"
@@ -246,7 +243,7 @@
     "message": "Retry"
   },
   "welcomePrivacy": {
-    "message": "☁️ The cloud service stores your reading signals and summary records to power personalized recommendations. Full article text is not stored long-term. Your data is never sold or used for model training. You can export or delete your cloud data from the extension popup at any time. See the <a href=\"https://github.com/ejacky/hn-reader/blob/main/docs/PRIVACY.md\" target=\"_blank\" rel=\"noopener\">privacy policy</a> for details."
+    "message": "☁️ The cloud service stores your reading signals and summary records to power personalized highlights. Full article text is not stored long-term. Your data is never sold or used for model training. You can export or delete your cloud data from the extension popup at any time. See the <a href=\"https://github.com/ejacky/hn-reader/blob/main/docs/PRIVACY.md\" target=\"_blank\" rel=\"noopener\">privacy policy</a> for details."
   },
 
   "goToHackerNews": {
@@ -359,7 +356,7 @@
     "message": "Orange border = a story you may like"
   },
   "onboardingItem3": {
-    "message": "Open the extension icon for recommendations"
+    "message": "Open the extension icon for your account and quota"
   },
   "onboardingDismiss": {
     "message": "Got it, don't show again"

@@ -137,9 +137,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         case 'batchMatch':
           sendResponse({ ok: true, data: await apiRequest('POST', '/api/match/batch', request.payload) });
           break;
-        case 'getRecommendations':
-          sendResponse({ ok: true, data: await apiRequest('GET', `/api/recommendations?limit=${request.payload?.limit || 10}`) });
-          break;
         case 'preloadArticles':
           sendResponse({ ok: true, data: await apiRequest('POST', '/api/summarize/article/preload', request.payload) });
           break;

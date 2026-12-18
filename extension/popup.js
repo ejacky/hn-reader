@@ -272,7 +272,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else {
         updateLocalVersion(info);
       }
-      await loadServerData();
     } else {
       renderEnvironmentBadge(envBadge, cfg, undefined);
       connIndicator.style.color = '#e00';
@@ -351,31 +350,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function loadServerData() {
-    const recSection = cfg.mode === 'cloud' ? document.getElementById('cloudRecSection') : document.getElementById('localRecSection');
-    const recContent = cfg.mode === 'cloud' ? document.getElementById('cloudRecContent') : document.getElementById('localRecContent');
-
-    try {
-      const recResp = await sendAction('getRecommendations', { limit: 5 });
-      if (recResp.ok) {
-        const data = recResp.data;
-        if (data.recommendations && data.recommendations.length > 0) {
-          recSection.style.display = 'block';
-          let html = '<ul>';
-          for (const rec of data.recommendations) {
-            html += `<li><a href="https://news.ycombinator.com/item?id=${rec.hn_id}" target="_blank">${rec.title}</a><br><small>${rec.reason}</small></li>`;
-          }
-          html += '</ul>';
-          recContent.innerHTML = html;
-        }
-      }
-    } catch (e) {
-      console.error('rec fetch failed', e);
-    }
-  }
-
   function hideDataSections() {
-    ['cloudRecSection', 'localRecSection', 'quotaSection', 'quotaExhausted'].forEach(id => {
+    ['quotaSection', 'quotaExhausted'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
