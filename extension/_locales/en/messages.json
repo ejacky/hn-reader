@@ -139,20 +139,8 @@
     "message": "Open Hacker News"
   },
 
-  "statsTitle": {
-    "message": "Your Stats"
-  },
   "recTitle": {
     "message": "Recommendations"
-  },
-  "statsTotalSignals": {
-    "message": "Total signals:"
-  },
-  "statsToggle": {
-    "message": "Stats"
-  },
-  "statsLoadFailed": {
-    "message": "Could not load stats"
   },
 
   "serverUrlLabel": {
@@ -371,7 +359,7 @@
     "message": "Orange border = a story you may like"
   },
   "onboardingItem3": {
-    "message": "Open the extension icon for recommendations and stats"
+    "message": "Open the extension icon for recommendations"
   },
   "onboardingDismiss": {
     "message": "Got it, don't show again"

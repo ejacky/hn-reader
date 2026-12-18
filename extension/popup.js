@@ -351,46 +351,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function loadStats(mode) {
-    const content = document.getElementById(mode === 'cloud' ? 'cloudStatsContent' : 'localStatsContent');
-    try {
-      const resp = await sendAction('getStats');
-      if (!resp.ok) throw new Error(resp.error || 'stats request failed');
-      const stats = resp.data;
-      let html = `<p>${t('statsTotalSignals')} <strong>${stats.total_signals || 0}</strong></p>`;
-      if (stats.by_type) {
-        html += '<ul>';
-        for (const [type, count] of Object.entries(stats.by_type)) {
-          html += `<li>${type}: ${count}</li>`;
-        }
-        html += '</ul>';
-      }
-      content.innerHTML = html;
-      return true;
-    } catch (e) {
-      console.error('stats fetch failed', e);
-      content.textContent = t('statsLoadFailed');
-      return false;
-    }
-  }
-
-  // 统计默认封存：只有点开低权重按钮才请求，且同一 popup 会话内只请求一次。
-  function setupStatsToggle(mode) {
-    const toggle = document.getElementById(mode === 'cloud' ? 'cloudStatsToggle' : 'localStatsToggle');
-    const section = document.getElementById(mode === 'cloud' ? 'cloudStatsSection' : 'localStatsSection');
-    let loaded = false;
-    toggle.addEventListener('click', async () => {
-      const open = toggle.getAttribute('aria-expanded') !== 'true';
-      if (open && !loaded) {
-        await loadStats(mode);
-        // 失败也算尝试过：展开区显示错误，不因反复点开而重复请求。
-        loaded = true;
-      }
-      toggle.setAttribute('aria-expanded', String(open));
-      section.hidden = !open;
-    });
-  }
-
   async function loadServerData() {
     const recSection = cfg.mode === 'cloud' ? document.getElementById('cloudRecSection') : document.getElementById('localRecSection');
     const recContent = cfg.mode === 'cloud' ? document.getElementById('cloudRecContent') : document.getElementById('localRecContent');
@@ -419,17 +379,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
-    [['cloudStatsSection', 'cloudStatsToggle'], ['localStatsSection', 'localStatsToggle']].forEach(([sectionId, toggleId]) => {
-      const section = document.getElementById(sectionId);
-      if (section) section.hidden = true;
-      const toggle = document.getElementById(toggleId);
-      if (toggle) toggle.setAttribute('aria-expanded', 'false');
-    });
     hideLocalVersion();
   }
-
-  setupStatsToggle('cloud');
-  setupStatsToggle('local');
 
   await refreshConnection();
 

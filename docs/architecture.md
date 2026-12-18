@@ -119,7 +119,6 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 | `summarizeComment` | `POST /api/summarize/comment` |
 | `sendSignal` | `POST /api/signal` |
 | `batchMatch` | `POST /api/match/batch` |
-| `getStats` | `GET /api/signal/stats` |
 | `getRecommendations` | `GET /api/recommendations` |
 | `preloadArticles` / `preloadStatus` | `POST /api/summarize/article/preload`、`GET .../preload-status` |
 | `getConfig` / `setConfig` | 本地 `chrome.storage` |
@@ -154,7 +153,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 | POST | `/api/summarize/article/preload` | 10/分 | 批量入队，单次 ≤20 |
 | GET | `/api/summarize/article/preload-status` | — | 返回 `ready_ids` |
 | POST | `/api/signal` | 120/分 | 行为信号，append-only |
-| GET | `/api/signal/stats` | — | 信号总量与按类型计数 |
+| GET | `/api/signal/stats` | — | 旧版扩展兼容的只读计数（新扩展已移除 Stats 面板，不再调用；保留给商店旧版本） |
 | GET | `/api/preference/profile` | — | 画像（topics） |
 | POST | `/api/match/batch` | — | 标题匹配，单次 ≤100 |
 | GET | `/api/recommendations` | — | HN Top stories 过滤后推荐 |

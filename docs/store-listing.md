@@ -51,7 +51,7 @@ HN Reader is an AI reading assistant that adds one-click summaries and personali
 1. Install the extension.
 2. Open [news.ycombinator.com](https://news.ycombinator.com). Article and comment summaries appear as `[summary]` / `[summarize]` links.
 3. Click a link to get an AI summary; articles you are likely to enjoy are highlighted.
-4. Open the popup to see quota, stats, recommendations, and data export/deletion controls.
+4. Open the popup to see quota, recommendations, and data export/deletion controls.
 
 **Privacy:**
 
@@ -76,7 +76,7 @@ HN Reader 是一款 AI 阅读助手，直接在 Hacker News 页面里提供一�
 1. 安装扩展。
 2. 打开 [news.ycombinator.com](https://news.ycombinator.com)。文章和评论旁会出现 `[summary]` / `[summarize]` 链接。
 3. 点击链接获取 AI 摘要；你更可能喜欢的文章会被高亮。
-4. 打开扩展弹窗，可以查看额度、统计、推荐，以及数据导出与删除的入口。
+4. 打开扩展弹窗，可以查看额度、推荐，以及数据导出与删除的入口。
 
 **隐私：**
 

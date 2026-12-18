@@ -139,20 +139,8 @@
     "message": "打开 Hacker News"
   },
 
-  "statsTitle": {
-    "message": "统计"
-  },
   "recTitle": {
     "message": "推荐"
-  },
-  "statsTotalSignals": {
-    "message": "信号总数："
-  },
-  "statsToggle": {
-    "message": "统计"
-  },
-  "statsLoadFailed": {
-    "message": "统计加载失败"
   },
 
   "serverUrlLabel": {
@@ -371,7 +359,7 @@
     "message": "橙色边框 = 可能感兴趣的文章"
   },
   "onboardingItem3": {
-    "message": "点击扩展图标查看推荐和数据"
+    "message": "点击扩展图标查看推荐"
   },
   "onboardingDismiss": {
     "message": "知道了，不再显示"
