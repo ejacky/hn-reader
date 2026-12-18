@@ -77,23 +77,40 @@ globalThis.classifyCloudEnvironment = classifyCloudEnvironment;
 const { renderEnvironmentBadge } = require(join(root, 'extension', 'env-badge.js'));
 
 function el() {
-  return { hidden: true, textContent: '', className: '', title: '', removeAttribute(n) { delete this[n]; } };
+  return {
+    hidden: true,
+    textContent: '',
+    className: '',
+    title: '',
+    parentElement: { hidden: false, classList: { contains: (name) => name === 'welcome-env' } },
+    removeAttribute(n) { delete this[n]; }
+  };
 }
-function render(cfg, serverEnv) {
-  const e = el();
-  renderEnvironmentBadge(e, cfg, serverEnv);
+function badgeState(e) {
   return { hidden: e.hidden, text: e.textContent, title: e.title || '', className: e.className };
 }
+function render(cfg, serverEnv, e = el()) {
+  renderEnvironmentBadge(e, cfg, serverEnv);
+  return badgeState(e);
+}
 
+const hiddenState = { hidden: true, text: '', title: '', className: 'env-badge' };
 check('local mode hides badge', render({ mode: 'local', baseUrl: 'http://localhost:8080' }, undefined), {
   hidden: true, text: '', title: '', className: 'env-badge'
 });
-check('production badge text', render({ mode: 'cloud', baseUrl: PROD }, undefined), {
-  hidden: false, text: 'Production', title: '', className: 'env-badge env-badge--production'
-});
-check('staging badge text', render({ mode: 'cloud', baseUrl: STAGE }, 'staging'), {
-  hidden: false, text: 'Staging', title: '', className: 'env-badge env-badge--staging'
-});
+// Production is the default: no positive badge, clean DOM state, no
+// "Production" text/title — for both old servers (no env) and env=production.
+check('official production (old server, no env) hides badge', render({ mode: 'cloud', baseUrl: PROD }, undefined), hiddenState);
+check('official production confirmed hides badge', render({ mode: 'cloud', baseUrl: PROD }, 'production'), hiddenState);
+check('official production + production emits no Production text', (() => {
+  const s = render({ mode: 'cloud', baseUrl: PROD }, 'production');
+  return s.text.includes('Production') || s.title.includes('Production');
+})(), false);
+
+const stagingState = render({ mode: 'cloud', baseUrl: STAGE }, 'staging');
+check('staging badge text/class', [stagingState.hidden, stagingState.text, stagingState.className],
+  [false, 'Staging', 'env-badge env-badge--staging']);
+check('staging badge title warns data may be reset', stagingState.title, messages.envStagingHint.message);
 check('old staging server (no env) still shows staging from address',
   render({ mode: 'cloud', baseUrl: STAGE }, undefined).text, 'Staging');
 check('custom badge text', render({ mode: 'cloud', baseUrl: 'https://reader.example.com' }, 'production'), {
@@ -105,6 +122,18 @@ check('mismatch badge text/class', [mismatch.text, mismatch.className], ['Enviro
 check('mismatch title explains both sides', mismatch.title, 'The address suggests Staging, but the server reports Production.');
 check('mismatch other direction title', render({ mode: 'cloud', baseUrl: PROD }, 'staging').title,
   'The address suggests Production, but the server reports Staging.');
+
+// A reused element must fully reset when going staging -> production (popup
+// refresh and welcome re-render both reuse the same element).
+const reused = el();
+render({ mode: 'cloud', baseUrl: STAGE }, 'staging', reused);
+check('staging -> production resets every rendered field', render({ mode: 'cloud', baseUrl: PROD }, 'production', reused), hiddenState);
+check('production -> staging shows again', render({ mode: 'cloud', baseUrl: STAGE }, 'staging', reused), {
+  hidden: false, text: 'Staging', title: messages.envStagingHint.message, className: 'env-badge env-badge--staging'
+});
+check('staging shows the welcome wrapper', reused.parentElement.hidden, false);
+render({ mode: 'cloud', baseUrl: PROD }, 'production', reused);
+check('production hides the welcome wrapper (no empty slot)', reused.parentElement.hidden, true);
 
 // Wiring checks for both extension surfaces (headless Chrome covers the popup
 // behavior in check-popup.mjs; welcome.html has no separate browser harness).

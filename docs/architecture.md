@@ -132,7 +132,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 本地模式的版本可见性：popup 在本地模式、连接成功时显示本地服务版本；扩展比服务端新时给出 `releases/latest` 下载入口（1.3.4 起）。
 
-云端环境可见性：`config.js` 的 `classifyCloudEnvironment(baseUrl, serverEnv)` 以地址 origin 为官方身份锚点（`https://hn-reader.whoareyou.ren` 正式、`https://test.hn-reader.whoareyou.ren` 测试，须 https/无凭据/默认端口/根路径）；`/health.env` 只作运行证据：缺失（旧服务端）按地址兜底，矛盾显示“环境标识不一致”，官方地址 + 未知值显示“未知环境”，其他地址显示“自定义云端”。popup 连接条与欢迎页共用 `env-badge.js` 的 `renderEnvironmentBadge`；local 模式不显示。Caddy 的 `X-Env: staging` 头只作边缘标记（扩展无 test 域 host permission、CORS 未暴露该头，不读它）。
+云端环境可见性：`config.js` 的 `classifyCloudEnvironment(baseUrl, serverEnv)` 以地址 origin 为官方身份锚点（`https://hn-reader.whoareyou.ren` 正式、`https://test.hn-reader.whoareyou.ren` 测试，须 https/无凭据/默认端口/根路径）；`/health.env` 只作运行证据：缺失（旧服务端）按地址兜底，矛盾显示“环境标识不一致”，官方地址 + 未知值显示“未知环境”，其他地址显示“自定义云端”。popup 连接条与欢迎页共用 `env-badge.js` 的 `renderEnvironmentBadge`；**官方正式环境（env=production 或旧服务端无 env）与 local 模式都不显示徽章**——正式是默认状态，不常驻“Production”标签；只有 staging（橙色“测试环境”，title 说明数据可能清空）、custom、unknown、mismatch 才显示。Caddy 的 `X-Env: staging` 头只作边缘标记（扩展无 test 域 host permission、CORS 未暴露该头，不读它）。
 
 ### 4.2 HTTP 层
 

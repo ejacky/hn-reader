@@ -90,6 +90,9 @@
     .welcome-env {
       margin-bottom: 10px;
     }
+    .welcome-env[hidden] {
+      display: none;
+    }
     .welcome-env .env-badge {
       margin-left: 0;
     }
@@ -97,7 +100,7 @@
 </head>
 <body>
   <div class="welcome-card">
-    <div class="welcome-env"><span id="envBadge" class="env-badge" hidden></span></div>
+    <div class="welcome-env" hidden><span id="envBadge" class="env-badge" role="status" hidden></span></div>
     <h1 data-i18n="welcomeTitle">Welcome to HN Reader</h1>
     <p class="subtitle" data-i18n="welcomeSubtitle">
       HN Reader is your AI reading assistant, helping you quickly decide which Hacker News stories are worth reading.

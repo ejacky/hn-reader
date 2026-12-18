@@ -15,6 +15,9 @@
   "envStaging": {
     "message": "Staging"
   },
+  "envStagingHint": {
+    "message": "Staging environment: data, accounts and quota are separate from production and may be reset at any time."
+  },
   "envCustom": {
     "message": "Custom cloud"
   },

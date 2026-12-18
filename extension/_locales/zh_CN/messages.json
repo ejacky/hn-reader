@@ -15,6 +15,9 @@
   "envStaging": {
     "message": "测试环境"
   },
+  "envStagingHint": {
+    "message": "测试环境：数据、账户和额度与正式环境独立，可能随时清空。"
+  },
   "envCustom": {
     "message": "自定义云端"
   },

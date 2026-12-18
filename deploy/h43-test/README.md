@@ -251,8 +251,8 @@ token 的扩展会自动向测试环境的 `/auth/anonymous` 注册一个**新�
 ### 第 3 步：确认连的是测试环境
 
 - 带环境徽章的扩展版本：popup 连接栏和欢迎页会显示橙色的
-  **测试环境 / Staging**（正式环境显示“正式环境 / Production”）。
-- 没有徽章的旧版本：在 Service Worker 的 Console 里检查
+  **测试环境 / Staging**；官方正式环境是默认状态，不显示环境徽章（切回正式后徽章消失）。
+- 更旧的扩展版本（没有环境徽章功能）：在 Service Worker 的 Console 里检查
 
   ```js
   await chrome.storage.local.get('hn_reader_cloud_url');
@@ -292,8 +292,8 @@ await chrome.storage.local.set(saved);
 ```
 
 只写回备份里实际有的字段（没有 `hn_reader_cloud_email` 就不用管）。然后重新打开
-popup 或刷新 Hacker News 页面，环境徽章应显示“正式环境 / Production”，账号、
-额度、画像和收藏都回到原来的正式账户。
+popup 或刷新 Hacker News 页面，环境徽章应消失（官方正式环境默认不显示徽章），
+账号、额度、画像和收藏都回到原来的正式账户。
 
 **如果备份丢了或没有备份**：不能再访问原正式匿名账户，它的额度、画像和收藏无法
 恢复；测试环境的新账户也不能访问正式环境的数据。不要用

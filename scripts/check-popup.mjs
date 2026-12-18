@@ -20,6 +20,7 @@ const manifest = JSON.parse(readFileSync(join(extensionDir, 'manifest.json'), 'u
 const currentVersion = manifest.version;
 const PROD_URL = 'https://hn-reader.whoareyou.ren';
 const STAGE_URL = 'https://test.hn-reader.whoareyou.ren';
+const STAGING_HINT = messages.envStagingHint.message;
 
 function findChrome() {
   for (const name of [process.env.CHROME, 'google-chrome', 'chromium', 'chromium-browser']) {
@@ -42,25 +43,30 @@ const cases = [
     expectEnvHidden: true },
   // Old production server, no env field: address fallback must still say Production.
   { name: 'cloud', mode: 'cloud', serverVersion: '1.3.2', expectRow: false, expectLink: false,
-    expectEnvHidden: false, expectEnvText: 'Production', expectConnText: 'Cloud service connected' },
+    expectEnvHidden: true, expectConnText: 'Cloud service connected' },
   { name: 'cloud-production', mode: 'cloud', serverVersion: '1.3.5', expectRow: false, expectLink: false,
-    baseUrl: PROD_URL, serverEnv: 'production', expectEnvHidden: false, expectEnvText: 'Production' },
+    baseUrl: PROD_URL, serverEnv: 'production', expectEnvHidden: true },
   { name: 'cloud-staging', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
-    baseUrl: STAGE_URL, serverEnv: 'staging', expectEnvHidden: false, expectEnvText: 'Staging' },
+    baseUrl: STAGE_URL, serverEnv: 'staging', expectEnvHidden: false, expectEnvText: 'Staging',
+    expectEnvClass: 'env-badge env-badge--staging', expectEnvTitle: STAGING_HINT },
   // Old staging server, no env field: address fallback must still say Staging.
   { name: 'cloud-staging-old-server', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
-    baseUrl: STAGE_URL, expectEnvHidden: false, expectEnvText: 'Staging' },
+    baseUrl: STAGE_URL, expectEnvHidden: false, expectEnvText: 'Staging',
+    expectEnvClass: 'env-badge env-badge--staging', expectEnvTitle: STAGING_HINT },
   { name: 'cloud-staging-disconnected', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
     baseUrl: STAGE_URL, connected: false, expectEnvHidden: false, expectEnvText: 'Staging',
+    expectEnvClass: 'env-badge env-badge--staging', expectEnvTitle: STAGING_HINT,
     expectConnText: 'Cloud service not connected' },
   { name: 'cloud-mismatch', mode: 'cloud', serverVersion: '1.3.5', expectRow: false, expectLink: false,
     baseUrl: STAGE_URL, serverEnv: 'production', expectEnvHidden: false, expectEnvText: 'Environment mismatch',
+    expectEnvClass: 'env-badge env-badge--mismatch',
     expectEnvTitle: 'The address suggests Staging, but the server reports Production.' },
   { name: 'cloud-unknown', mode: 'cloud', serverVersion: '1.3.5+abc', expectRow: false, expectLink: false,
-    baseUrl: PROD_URL, serverEnv: 'qa', expectEnvHidden: false, expectEnvText: 'Unknown environment' },
+    baseUrl: PROD_URL, serverEnv: 'qa', expectEnvHidden: false, expectEnvText: 'Unknown environment',
+    expectEnvClass: 'env-badge env-badge--unknown' },
   { name: 'cloud-custom', mode: 'cloud', serverVersion: '1.3.5', expectRow: false, expectLink: false,
     baseUrl: 'https://reader.example.com', serverEnv: 'production', expectEnvHidden: false,
-    expectEnvText: 'Custom cloud' },
+    expectEnvText: 'Custom cloud', expectEnvClass: 'env-badge env-badge--custom' },
 ];
 
 function mockScript(testCase) {
@@ -71,6 +77,7 @@ function mockScript(testCase) {
     hn_reader_mode: ${JSON.stringify(testCase.mode)},
     hn_reader_server_url: 'http://localhost:8080'
     ${testCase.baseUrl ? `, hn_reader_cloud_url: ${JSON.stringify(testCase.baseUrl)}` : ''}
+    ${testCase.token ? `, hn_reader_cloud_token: ${JSON.stringify(testCase.token)}` : ''}
   };
   const extDir = 'file://' + ${JSON.stringify(join(workRoot, testCase.name, 'extension'))};
 
@@ -215,6 +222,63 @@ setTimeout(() => {
   return result;
 }
 
+// The welcome page is the other surface that renders the environment badge.
+// It has no version row, so it gets its own small runner with the same mock:
+// production must leave both the badge and its wrapper hidden (no 10px empty
+// slot); staging must show the orange badge and its warning title.
+function runWelcomeCase(testCase) {
+  const dir = join(workRoot, testCase.name);
+  const ext = join(dir, 'extension');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  cpSync(extensionDir, ext, { recursive: true });
+
+  const mock = `
+<script>window.__TEST_CASE__ = ${JSON.stringify(testCase.name)};</script>
+<script src="mock-chrome.js"></script>
+`;
+  writeFileSync(join(ext, 'mock-chrome.js'), mockScript(testCase));
+  let html = readFileSync(join(ext, 'welcome.html'), 'utf8');
+  html = html.replace('<script src="i18n.js"></script>', mock + '<script src="i18n.js"></script>');
+  html = html.replace('</body>', `
+<script>
+setTimeout(() => {
+  const badge = document.getElementById('envBadge');
+  const wrap = badge?.parentElement;
+  const payload = {
+    envHidden: !badge || badge.hidden,
+    envText: badge?.textContent || '',
+    envTitle: badge?.title || '',
+    envClass: badge?.className || '',
+    wrapperHidden: !wrap || wrap.hidden,
+    wrapperDisplay: wrap ? getComputedStyle(wrap).display : '',
+    wrapperHeight: wrap ? wrap.getBoundingClientRect().height : -1
+  };
+  document.body.setAttribute('data-test-result', JSON.stringify(payload));
+}, 2000);
+</script>
+</body>`);
+  writeFileSync(join(ext, 'welcome.html'), html);
+
+  const output = execFileSync(chrome, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-sandbox',
+    '--allow-file-access-from-files',
+    '--user-data-dir=' + join(dir, 'chrome-profile'),
+    '--virtual-time-budget=5000',
+    '--dump-dom',
+    'file://' + join(ext, 'welcome.html'),
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const match = output.match(/data-test-result="([^"]*)"/);
+  if (!match) throw new Error(`${testCase.name}: test result attribute missing`);
+  return JSON.parse(match[1]
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>'));
+}
+
 let failed = 0;
 for (const testCase of cases) {
   const result = runCase(testCase);
@@ -222,14 +286,40 @@ for (const testCase of cases) {
   const textOk = testCase.expectRow ? result.text === `Local server v${testCase.serverVersion}` : true;
   const linkOk = result.linkHidden === !testCase.expectLink
     && (!testCase.expectLink || result.linkText === `v${currentVersion} available — download`);
-  const envOk = result.envHidden === testCase.expectEnvHidden
-    && (testCase.expectEnvHidden || result.envText === testCase.expectEnvText);
+  const envOk = testCase.expectEnvHidden
+    ? result.envHidden === true && result.envText === '' && result.envTitle === ''
+      && result.envClass === 'env-badge'
+    : result.envHidden === false && result.envText === testCase.expectEnvText
+      && result.envClass === testCase.expectEnvClass;
   const envTitleOk = !testCase.expectEnvTitle || result.envTitle === testCase.expectEnvTitle;
   const connOk = !testCase.expectConnText || result.connText === testCase.expectConnText;
   const ok = rowOk && textOk && linkOk && envOk && envTitleOk && connOk;
   if (!ok) {
     failed++;
-    console.error(`FAIL ${testCase.name}: ${JSON.stringify(result)}; expected env=${JSON.stringify({ hidden: testCase.expectEnvHidden, text: testCase.expectEnvText, title: testCase.expectEnvTitle, connText: testCase.expectConnText })}`);
+    console.error(`FAIL ${testCase.name}: ${JSON.stringify(result)}; expected env=${JSON.stringify({ hidden: testCase.expectEnvHidden, text: testCase.expectEnvText, title: testCase.expectEnvTitle, className: testCase.expectEnvClass, connText: testCase.expectConnText })}`);
+  } else {
+    console.log(`ok ${testCase.name}: ${JSON.stringify(result)}`);
+  }
+}
+
+const welcomeCases = [
+  { name: 'welcome-production', mode: 'cloud', serverVersion: '1.3.2', token: 'test-token', expectHidden: true },
+  { name: 'welcome-staging', mode: 'cloud', serverVersion: '1.3.5+abc', token: 'test-token',
+    baseUrl: STAGE_URL, serverEnv: 'staging', expectHidden: false },
+];
+for (const testCase of welcomeCases) {
+  const result = runWelcomeCase(testCase);
+  const badgeOk = testCase.expectHidden
+    ? result.envHidden === true && result.envText === '' && result.envTitle === '' && result.envClass === 'env-badge'
+    : result.envHidden === false && result.envText === 'Staging'
+      && result.envTitle === STAGING_HINT && result.envClass === 'env-badge env-badge--staging';
+  // When hidden, the wrapper must collapse completely (no empty slot).
+  const wrapperOk = testCase.expectHidden
+    ? result.wrapperHidden === true && result.wrapperDisplay === 'none' && result.wrapperHeight === 0
+    : result.wrapperHidden === false && result.wrapperDisplay !== 'none';
+  if (!badgeOk || !wrapperOk) {
+    failed++;
+    console.error(`FAIL ${testCase.name}: ${JSON.stringify(result)}`);
   } else {
     console.log(`ok ${testCase.name}: ${JSON.stringify(result)}`);
   }

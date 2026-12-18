@@ -80,12 +80,6 @@ body {
   display: none;
 }
 
-.env-badge--production {
-  border-color: #b7dcc0;
-  background: #eef8f0;
-  color: #1f6b32;
-}
-
 .env-badge--staging {
   border-color: #ffb066;
   background: #fff1e3;
