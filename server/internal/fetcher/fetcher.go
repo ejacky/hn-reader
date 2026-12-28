@@ -1,6 +1,7 @@
 package fetcher
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,8 +17,12 @@ import (
 )
 
 const (
-	maxArticleBytes = 2 << 20 // 2 MiB
-	maxHNItemBytes  = 1 << 20 // 1 MiB
+	// Modern live blogs are several megabytes of markup (CNN live pages ~6.9 MB
+	// in 2026, with <article> only after ~2.4 MB of head/scripts/navigation).
+	// Reading only 2 MiB used to truncate the DOM, miss the article entirely and
+	// feed navigation boilerplate to the summarizer as if it were the body.
+	maxArticleBytes = 12 << 20 // 12 MiB
+	maxHNItemBytes  = 1 << 20  // 1 MiB
 )
 
 type Fetcher struct {
@@ -148,7 +153,17 @@ func (f *Fetcher) FetchArticle(ctx context.Context, rawURL string) (string, erro
 		return "", fmt.Errorf("unsupported content type %q", ct)
 	}
 
-	doc, err := goquery.NewDocumentFromReader(io.LimitReader(resp.Body, maxArticleBytes))
+	// Read one byte beyond the limit so a response that is still larger is
+	// detected explicitly instead of silently parsing a truncated DOM (which
+	// would make the fallback selectors latch onto navigation/feedback text).
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxArticleBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read article body: %w", err)
+	}
+	if len(body) > maxArticleBytes {
+		return "", fmt.Errorf("response too large: more than %d bytes", maxArticleBytes)
+	}
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}

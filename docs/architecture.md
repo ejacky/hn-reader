@@ -180,7 +180,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 - **HN 元数据**：`FetchStory(hnID)` 拿权威 `title`/`url`，进程内缓存 5 分钟；`FetchHNTopStories` 只供旧版扩展兼容的推荐端点使用（新 popup 不再调用）。
 - **自帖正文**：`FetchStory` 也读取 HN item 的 `text`（Ask HN / 文本帖，HTML 片段转纯文本）；文章抓取失败或没有 URL 时可用它作为正文，仍无可用正文则走 422 `content_unavailable`。
-- **正文抽取**：优先 `article, main, .post, .entry, [role=main]`，取不到再退 `p, h1-h4, li`；限制 2 MiB、只收 `text/html|text/plain`，结果截 12 KB。
+- **正文抽取**：优先 `article, main, .post, .entry, [role=main]`，取不到再退 `p, h1-h4, li`；响应上限 12 MiB、只收 `text/html|text/plain`，结果截 12 KB。上限按 live blog 留足（CNN 6.9 MB 页面正文在 2.4 MB 之后）；读取时多读 1 字节判断**截断/超限直接报错**，不再把半截 DOM 的导航/反馈当作正文送审。
 - **纯文本归档**：两档都没抽到东西（或只抽到标题 + 导航）时，若某个 `<pre>` 块超过 200 字符且比已抽到的文本更长，就把它当作正文——Mailman/pipermail、LKML 一类邮件列表归档把邮件正文放在 `<pre>` 里。
 - **SSRF 防护（两层）**：
   1. `ValidateURL`：校验 scheme/端口，解析 DNS 后拒绝回环、私网、链路本地、保留地址；

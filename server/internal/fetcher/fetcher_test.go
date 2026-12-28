@@ -143,6 +143,57 @@ func TestFetchArticlePrefersPreformattedBody(t *testing.T) {
 	}
 }
 
+func TestFetchArticleFindsArticleBeyondOldTwoMiBLimit(t *testing.T) {
+	// Reproduce the CNN live-page shape: megabytes of head/nav markup, then the
+	// real <article> beyond the old 2 MiB read cap.
+	page := `<html><head><title>Live updates</title></head><body>` +
+		`<div class="nav"><p>Sign in. Subscribe. Feedback. Cookie preferences. Navigation.</p></div>` +
+		strings.Repeat("<!--x-->", 300000) + // ~2.4 MB, beyond the old 2 MiB cap
+		`<article><p>President Trump said the US launched precision strikes on Cuba targeting a naval shipyard in Havana.</p></article></body></html>`
+
+	f := New()
+	f.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
+			Body:       io.NopCloser(strings.NewReader(page)),
+			Request:    r,
+		}, nil
+	})
+
+	text, err := f.FetchArticle(context.Background(), "http://93.184.216.34/news/live")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(text, "precision strikes on Cuba") {
+		t.Fatalf("article beyond old 2 MiB boundary was not extracted: %q", text)
+	}
+	if strings.Contains(text, "Cookie preferences") {
+		t.Fatalf("navigation leaked into the extracted text: %q", text)
+	}
+}
+
+func TestFetchArticleRejectsOversizedResponse(t *testing.T) {
+	oversized := strings.Repeat("a", maxArticleBytes+1)
+	f := New()
+	f.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
+			Body:       io.NopCloser(strings.NewReader(oversized)),
+			Request:    r,
+		}, nil
+	})
+
+	text, err := f.FetchArticle(context.Background(), "http://93.184.216.34/huge")
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("expected oversize error, got text=%d bytes err=%v", len(text), err)
+	}
+	if text != "" {
+		t.Fatalf("oversized response must not yield partial text, got %d bytes", len(text))
+	}
+}
+
 func TestFetchStoryCaches(t *testing.T) {
 	var hits int32
 	srv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
