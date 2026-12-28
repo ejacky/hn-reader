@@ -37,6 +37,7 @@ type HNStory struct {
 	HNID  int64  `json:"id"`
 	Title string `json:"title"`
 	URL   string `json:"url"`
+	Text  string `json:"text,omitempty"`
 }
 
 // New creates a fetcher. The optional hnBaseURL is primarily for tests; the
@@ -231,6 +232,7 @@ func (f *Fetcher) FetchStory(ctx context.Context, hnID int64) (*HNStory, error) 
 		Type    string `json:"type"`
 		Title   string `json:"title"`
 		URL     string `json:"url"`
+		Text    string `json:"text"`
 		Deleted bool   `json:"deleted"`
 		Dead    bool   `json:"dead"`
 	}
@@ -241,9 +243,23 @@ func (f *Fetcher) FetchStory(ctx context.Context, hnID int64) (*HNStory, error) 
 		return nil, ErrNotStory
 	}
 
-	story := HNStory{HNID: item.ID, Title: item.Title, URL: item.URL}
+	story := HNStory{HNID: item.ID, Title: item.Title, URL: item.URL, Text: htmlToText(item.Text)}
 	f.hnCache.Store(hnID, hnCacheEntry{story: story, expires: time.Now().Add(5 * time.Minute)})
 	return &story, nil
+}
+
+// htmlToText turns an HN item's text field (an HTML fragment for Ask HN / text
+// posts) into plain text. Empty input stays empty.
+func htmlToText(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
+	if err != nil {
+		return raw
+	}
+	return strings.TrimSpace(doc.Text())
 }
 
 func (f *Fetcher) FetchHNTopStories(ctx context.Context) ([]HNStory, error) {

@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const testArticleContent = "This is a representative article body with enough substantive words to be summarized properly. It explains the background, evidence, and implications in detail."
+
 func TestSummarizeAndDailyBudget(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"Summary: A test summary.\nKey Points:\n- one\n- two"}}]}`)
@@ -28,7 +30,7 @@ func TestSummarizeAndDailyBudget(t *testing.T) {
 		Timeout:        5 * time.Second,
 	})
 
-	summary, points, err := s.SummarizeArticle(context.Background(), "Title", "Content", "en")
+	summary, points, err := s.SummarizeArticle(context.Background(), "Title", testArticleContent, "en")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -39,7 +41,7 @@ func TestSummarizeAndDailyBudget(t *testing.T) {
 		t.Fatalf("points = %v", points)
 	}
 
-	if _, _, err := s.SummarizeArticle(context.Background(), "Title", "Content", "en"); !errors.Is(err, ErrBudgetExceeded) {
+	if _, _, err := s.SummarizeArticle(context.Background(), "Title", testArticleContent, "en"); !errors.Is(err, ErrBudgetExceeded) {
 		t.Fatalf("expected budget error, got %v", err)
 	}
 }
@@ -56,7 +58,7 @@ func TestSummarizeRetriesOnce(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); err != nil {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got := atomic.LoadInt32(&calls); got != 2 {
@@ -71,7 +73,7 @@ func TestSummarizeAuthError(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "bad", Model: "test-model", Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); !errors.Is(err, ErrAuth) {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); !errors.Is(err, ErrAuth) {
 		t.Fatalf("expected auth error, got %v", err)
 	}
 }
@@ -89,7 +91,7 @@ func TestMaxTokensSent(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 123, Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); err != nil {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); err != nil {
 		t.Fatal(err)
 	}
 	if got != 123 {
@@ -119,7 +121,7 @@ func TestSummarizeRetriesEmptyContentWithBiggerBudget(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 600, Timeout: 5 * time.Second})
-	summary, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en")
+	summary, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -154,7 +156,7 @@ func TestSummarizeEmptyContentFailsAtCeiling(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 600, Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); !errors.Is(err, ErrProvider) {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); !errors.Is(err, ErrProvider) {
 		t.Fatalf("expected provider error, got %v", err)
 	}
 	mu.Lock()
@@ -196,7 +198,7 @@ func TestTransientRetryDoesNotConsumeBudgetRung(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 600, Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); err != nil {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	mu.Lock()
@@ -217,7 +219,7 @@ func TestBlankNonLengthResponseRetriesOnlyOnce(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 600, Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); !errors.Is(err, ErrProvider) {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); !errors.Is(err, ErrProvider) {
 		t.Fatalf("expected provider error, got %v", err)
 	}
 	if got := atomic.LoadInt32(&calls); got != 2 {
@@ -240,7 +242,7 @@ func TestReasoningEffortForwarded(t *testing.T) {
 
 	for _, effort := range []string{"none", "off", ""} {
 		s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 600, ReasoningEffort: effort, Timeout: 5 * time.Second})
-		if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); err != nil {
+		if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); err != nil {
 			t.Fatalf("effort %q: %v", effort, err)
 		}
 	}
@@ -266,7 +268,7 @@ func TestRetriesChargeDailyBudget(t *testing.T) {
 	defer srv.Close()
 
 	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", MaxOutputTokens: 600, DailyBudget: 100, Timeout: 5 * time.Second})
-	if _, _, err := s.SummarizeArticle(context.Background(), "T", "C", "en"); err == nil {
+	if _, _, err := s.SummarizeArticle(context.Background(), "T", testArticleContent, "en"); err == nil {
 		t.Fatal("expected failure")
 	}
 	s.mu.Lock()
@@ -328,3 +330,55 @@ func TestParseResponseVariants(t *testing.T) {
 	}
 }
 
+func TestUsableArticleContent(t *testing.T) {
+	title := "Anthropic engineer confirms putting a trojan in Claude Desktop"
+	body := "This is a sufficiently detailed article body that explains what happened, cites the original source, and gives readers the context they need."
+	cases := []struct {
+		name    string
+		title   string
+		content string
+		want    bool
+	}{
+		{"empty", title, "", false},
+		{"whitespace only", title, " \n\t ", false},
+		{"title only", title, title, false},
+		{"title repeated", title, title + "\n\n" + title, false},
+		{"title with punctuation variants", title, "“" + title + "” — Hacker News", false},
+		{"title with short site boilerplate", title, title + " | Sign in Sign up", false},
+		{"real paragraph", title, body, true},
+		{"title plus real paragraph", title, title + "\n\n" + body, true},
+		{"short non-title text", title, "Launch day", false},
+		{"empty title with body", "", body, true},
+		{"empty title short text", "", "Hello", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := UsableArticleContent(tc.title, tc.content); got != tc.want {
+				t.Errorf("UsableArticleContent(%q, %q) = %v, want %v", tc.title, tc.content, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSummarizeRejectsMissingOrTitleOnlyContentWithoutLLMCall(t *testing.T) {
+	var calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"Summary: should not be used"}}]}`)
+	}))
+	defer srv.Close()
+	s := New(&Config{BaseURL: srv.URL, APIKey: "test", Model: "test-model", Timeout: 5 * time.Second})
+	title := "Anthropic engineer confirms putting a trojan in Claude Desktop"
+	for _, content := range []string{"", title, title + "\n\n" + title} {
+		summary, points, err := s.SummarizeArticle(context.Background(), title, content, "zh")
+		if !errors.Is(err, ErrNoContent) {
+			t.Fatalf("content %q: err = %v, want ErrNoContent", content, err)
+		}
+		if summary != "" || points != nil {
+			t.Fatalf("content %q: got summary=%q points=%v, want none", content, summary, points)
+		}
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("LLM was called %d times for unusable content", got)
+	}
+}

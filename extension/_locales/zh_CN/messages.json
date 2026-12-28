@@ -289,6 +289,12 @@
   "btnFailed": {
     "message": "[failed]"
   },
+  "btnNoContent": {
+    "message": "[无正文]"
+  },
+  "noContentTooltip": {
+    "message": "未能读取该页面的正文，未生成摘要，也未扣除额度。"
+  },
 
   "quotaExceededTooltip": {
     "message": "本月免费额度已用完，下月 1 日自动重置"

@@ -31,11 +31,15 @@ func TestLocalSummarizeUsesCacheAndRejectsBlockedURL(t *testing.T) {
 
 	hn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/item/1.json") {
-			_, _ = w.Write([]byte(`{"id":1,"type":"story","title":"Canonical Title","url":""}`))
+			_, _ = w.Write([]byte(`{"id":1,"type":"story","title":"Canonical Title","url":"","text":"<p>This Ask HN submission has a substantial body that explains the question in enough detail for a useful summary to be generated.</p>"}`))
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/item/2.json") {
 			_, _ = w.Write([]byte(`{"id":2,"type":"story","title":"Blocked","url":"http://127.0.0.1/secret"}`))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/item/4.json") {
+			_, _ = w.Write([]byte(`{"id":4,"type":"story","title":"Empty Story","url":""}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"id":3,"type":"comment"}`))
@@ -99,6 +103,19 @@ func TestLocalSummarizeUsesCacheAndRejectsBlockedURL(t *testing.T) {
 	invalid := post("/api/summarize/article", `{"hn_id":3,"url":"","title":"Comment","lang":"en"}`)
 	if invalid.Code != http.StatusBadRequest || !strings.Contains(invalid.Body.String(), "invalid_hn_id") {
 		t.Fatalf("invalid status = %d, body=%s", invalid.Code, invalid.Body.String())
+	}
+
+	// No article body (and no self-post text): fail clearly instead of asking
+	// the LLM to summarize the title as if it were the article.
+	empty := post("/api/summarize/article", `{"hn_id":4,"url":"","title":"Empty Story","lang":"en"}`)
+	if empty.Code != http.StatusUnprocessableEntity || !strings.Contains(empty.Body.String(), "content_unavailable") {
+		t.Fatalf("empty content status = %d, body=%s", empty.Code, empty.Body.String())
+	}
+	if got := atomic.LoadInt32(&llmCalls); got != 1 {
+		t.Fatalf("empty content called the LLM: calls = %d", got)
+	}
+	if cached, err := repo.GetArticle("", 4, "en"); err != nil || cached != nil {
+		t.Fatalf("empty content must not be cached: cached=%v err=%v", cached, err)
 	}
 }
 

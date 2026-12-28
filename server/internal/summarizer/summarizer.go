@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -26,12 +27,23 @@ var (
 	ErrAuth = errors.New("LLM authentication failed")
 	// ErrProvider means the provider returned an error after retries.
 	ErrProvider = errors.New("LLM provider error")
+	// ErrNoContent means the page yielded no usable article body beyond the
+	// title. Summarizing the title as if it were the article produces
+	// misleading meta-commentary (and poisons caches), so callers must surface
+	// this as a distinct, retryable failure instead.
+	ErrNoContent = errors.New("article content unavailable")
 )
 
 // maxOutputTokenCeiling bounds how far an empty-content retry may grow the
 // output budget. Reasoning models can consume the whole budget before emitting
 // any content, so the budget doubles from the configured value up to this cap.
 const maxOutputTokenCeiling = 8000
+
+// minArticleResidualRunes is the minimum amount of substantive text that must
+// remain after removing occurrences of the title. Forty letters/digits is
+// enough to reject title-only shells ("<title> — site", repeated headings,
+// sign-in boilerplate) while still accepting short genuine posts.
+const minArticleResidualRunes = 40
 
 // Config holds LLM connection parameters and cost guards.
 type Config struct {
@@ -110,8 +122,9 @@ func (s *Summarizer) acquireDaily() error {
 }
 
 func (s *Summarizer) SummarizeArticle(ctx context.Context, title, content, lang string) (string, []string, error) {
-	if content == "" {
-		content = title
+	content = strings.TrimSpace(content)
+	if !UsableArticleContent(title, content) {
+		return "", nil, ErrNoContent
 	}
 	if len(content) > 10000 {
 		content = content[:10000]
@@ -157,6 +170,33 @@ Key Points:
 		keyPoints = []string{}
 	}
 	return summary, keyPoints, nil
+}
+
+// UsableArticleContent reports whether content carries enough substantive text
+// beyond the title to support a real article summary. It normalizes away
+// whitespace and punctuation before removing every occurrence of the title, so
+// "Title", "Title | Site" and repeated headings all count as title-only. The
+// comparison is Unicode-aware (Chinese titles work the same way).
+func UsableArticleContent(title, content string) bool {
+	contentKey := substantiveKey(content)
+	if contentKey == "" {
+		return false
+	}
+	titleKey := substantiveKey(title)
+	if titleKey != "" {
+		contentKey = strings.ReplaceAll(contentKey, titleKey, "")
+	}
+	return utf8.RuneCountInString(contentKey) >= minArticleResidualRunes
+}
+
+func substantiveKey(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
 }
 
 func (s *Summarizer) SummarizeComment(ctx context.Context, text, lang string) (string, error) {

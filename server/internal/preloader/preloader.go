@@ -215,9 +215,16 @@ func (p *Preloader) process(t *task) {
 				}
 				log.Printf("preloader: fetch article hn_id=%d failed: %v", req.HNID, err)
 			}
+			if content == "" && story != nil && story.Text != "" {
+				content = story.Text
+			}
 			return p.generate(req, content, canonical)
 		}
-		return p.generate(req, "", canonical)
+		content := ""
+		if story != nil {
+			content = story.Text
+		}
+		return p.generate(req, content, canonical)
 	})
 	if err != nil {
 		log.Printf("preloader: summarize hn_id=%d failed: %v", req.HNID, err)

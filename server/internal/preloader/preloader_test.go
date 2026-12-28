@@ -22,7 +22,7 @@ func TestQueueAndPerUserLimit(t *testing.T) {
 	defer llm.Close()
 
 	hn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"id":1,"type":"story","title":"Preload Title","url":""}`)
+		_, _ = io.WriteString(w, `{"id":1,"type":"story","title":"Preload Title","url":"","text":"<p>This Ask HN submission has a substantial body that explains the question in enough detail for a useful summary to be generated.</p>"}`)
 	}))
 	defer hn.Close()
 
@@ -80,7 +80,7 @@ func TestQueueFull(t *testing.T) {
 	defer llm.Close()
 
 	hn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"id":1,"type":"story","title":"T","url":""}`)
+		_, _ = io.WriteString(w, `{"id":1,"type":"story","title":"T","url":"","text":"<p>This self post contains a long enough body for the summarizer to start an LLM call while the queue test holds it open.</p>"}`)
 	}))
 	defer hn.Close()
 

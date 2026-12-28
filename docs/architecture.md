@@ -164,6 +164,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 
 ### 4.4 摘要器（`internal/summarizer`）
 
+- **无可用正文**：正文为空、或去掉标题（含重复标题/站点后缀）后剩余实质文字不足 40 个字母/数字时返回 `ErrNoContent`，**不再用标题冒充正文调用 LLM**。`POST /api/summarize/article` 返回 422 `content_unavailable`（不扣配额、不写用户缓存与全局缓存）；预加载路径同样退款且不写缓存。扩展对 `content_unavailable` 显示 `[无正文]` 和“未生成摘要，也未扣除额度”的提示。
 - **输入截断**：文章正文 10 KB、评论 3 KB（按字节切）。
 - **Prompt**：要求输出 `Summary: ...` + `Key Points: - ...`，语言由 `lang` 决定（`zh`/`en`）。
 - **解析**：容忍 JSON 对象、Markdown 标题、中英文标签（`摘要/要点/关键点`）、有序/无序列表；全失败时退化为原文。
@@ -178,6 +179,7 @@ Chrome 扩展 ──HTTP──▶ hn-reader.exe（Gin，:8080）──▶ 本地
 ### 4.5 抓取器（`internal/fetcher`）
 
 - **HN 元数据**：`FetchStory(hnID)` 拿权威 `title`/`url`，进程内缓存 5 分钟；`FetchHNTopStories` 只供旧版扩展兼容的推荐端点使用（新 popup 不再调用）。
+- **自帖正文**：`FetchStory` 也读取 HN item 的 `text`（Ask HN / 文本帖，HTML 片段转纯文本）；文章抓取失败或没有 URL 时可用它作为正文，仍无可用正文则走 422 `content_unavailable`。
 - **正文抽取**：优先 `article, main, .post, .entry, [role=main]`，取不到再退 `p, h1-h4, li`；限制 2 MiB、只收 `text/html|text/plain`，结果截 12 KB。
 - **纯文本归档**：两档都没抽到东西（或只抽到标题 + 导航）时，若某个 `<pre>` 块超过 200 字符且比已抽到的文本更长，就把它当作正文——Mailman/pipermail、LKML 一类邮件列表归档把邮件正文放在 `<pre>` 里。
 - **SSRF 防护（两层）**：

@@ -13,6 +13,7 @@
       summary: ` ${t('btnSummary')}`,
       loading: ` ${t('btnLoading')}`,
       failed: ` ${t('btnFailed')}`,
+      noContent: ` ${t('btnNoContent')}`,
       quotaExceeded: ` ${t('btnQuotaExceeded')}`,
       rateLimited: ` ${t('btnRateLimited')}`,
       serviceBusy: ` ${t('btnServiceBusy')}`
@@ -495,6 +496,19 @@
                 btn.title = '';
               }
             }, 5000);
+          } else if (err.code === 'content_unavailable') {
+            // The page body could not be read (paywall/JS/TLS) or was only
+            // the title. Do not show a fake title-based summary.
+            btn.textContent = LABEL.noContent;
+            btn.style.color = '#e00';
+            btn.title = t('noContentTooltip');
+            setTimeout(() => {
+              if (btn.textContent === LABEL.noContent) {
+                btn.textContent = LABEL.summary;
+                btn.style.color = '#ff6600';
+                btn.title = '';
+              }
+            }, 6000);
           } else {
             btn.textContent = LABEL.failed;
             btn.style.color = '#e00';

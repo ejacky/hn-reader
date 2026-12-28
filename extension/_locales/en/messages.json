@@ -289,6 +289,12 @@
   "btnFailed": {
     "message": "[failed]"
   },
+  "btnNoContent": {
+    "message": "[no body]"
+  },
+  "noContentTooltip": {
+    "message": "Could not read this page's article text. No summary was generated and no quota was used."
+  },
 
   "quotaExceededTooltip": {
     "message": "Free quota used up; resets on the 1st of next month"

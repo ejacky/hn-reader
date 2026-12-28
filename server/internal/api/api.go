@@ -276,6 +276,7 @@ func (s *Server) handleSummarizeArticle(c *gin.Context) {
 	}
 
 	canonical := false
+	storyText := ""
 	story, err := s.fetcher.FetchStory(ctx, req.HNID)
 	if err != nil {
 		if errors.Is(err, fetcher.ErrNotStory) {
@@ -291,6 +292,7 @@ func (s *Server) handleSummarizeArticle(c *gin.Context) {
 		if story.Title != "" {
 			req.Title = story.Title
 		}
+		storyText = story.Text
 	}
 
 	if req.URL != "" {
@@ -336,9 +338,19 @@ func (s *Server) handleSummarizeArticle(c *gin.Context) {
 			content = ""
 		}
 	}
+	// Text posts (Ask HN / job posts) have no URL; their body is the HN item's
+	// text field. Never substitute the title for missing article content.
+	if content == "" && storyText != "" {
+		content = storyText
+	}
 
 	summary, keyPoints, err := s.summarizer.SummarizeArticle(ctx, req.Title, content, req.Lang)
 	if err != nil {
+		if errors.Is(err, summarizer.ErrNoContent) {
+			log.Printf("article content unavailable for hn_id=%d url=%q", req.HNID, req.URL)
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "content_unavailable"})
+			return
+		}
 		s.writeLLMError(c, err)
 		return
 	}
